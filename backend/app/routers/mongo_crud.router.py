@@ -198,6 +198,13 @@ def _resolver_dependencia_auth() -> Callable[..., Any]:
 
 require_auth = _resolver_dependencia_auth()
 
+# Control de acceso por rol: proyectos, métricas y validador solo para
+# profesores investigadores, coordinadores y administradores.
+from app.core.permisos import ROLES_CONSULTA_ARTICULOS, ROLES_INVESTIGACION, requerir_roles  # noqa: E402
+
+solo_investigacion = requerir_roles(ROLES_INVESTIGACION, require_auth)
+consulta_articulos = requerir_roles(ROLES_CONSULTA_ARTICULOS, require_auth)
+
 router = APIRouter(
     prefix="/api/mongo",
     tags=["Módulo 7 - MongoDB (Investigación y KPIs)"],
@@ -489,7 +496,7 @@ def mongo_healthcheck() -> Dict[str, Any]:
     summary="Obtener catálogos permitidos por el validador $jsonSchema",
 )
 def obtener_catalogos_jsonschema(
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_investigacion),
 ) -> Dict[str, List[str]]:
     return {
         "origenes_financiamiento": [item.value for item in OrigenFinanciamientoEnum],
@@ -504,7 +511,7 @@ def obtener_catalogos_jsonschema(
 )
 def obtener_dashboard_kpis_mongo(
     db: Database = Depends(get_mongo_db),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_investigacion),
 ) -> Dict[str, Any]:
     try:
         total_proyectos = db[COLLECTION_PROYECTOS].count_documents({})
@@ -565,7 +572,7 @@ def obtener_dashboard_kpis_mongo(
 )
 def listar_kpi_financiamiento(
     db: Database = Depends(get_mongo_db),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_investigacion),
 ) -> List[Dict[str, Any]]:
     try:
         return _consultar_kpi_financiamiento(db)
@@ -581,7 +588,7 @@ def listar_kpi_financiamiento(
 )
 def listar_kpi_produccion_cuartil(
     db: Database = Depends(get_mongo_db),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_investigacion),
 ) -> List[Dict[str, Any]]:
     try:
         return _consultar_kpi_produccion_cuartil(db)
@@ -597,7 +604,7 @@ def listar_kpi_produccion_cuartil(
 )
 def listar_kpi_top_departamentos(
     db: Database = Depends(get_mongo_db),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_investigacion),
 ) -> List[Dict[str, Any]]:
     try:
         return [
@@ -620,7 +627,7 @@ def listar_kpi_top_departamentos(
 )
 def listar_kpi_propiedad_intelectual(
     db: Database = Depends(get_mongo_db),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_investigacion),
 ) -> List[Dict[str, Any]]:
     try:
         return [
@@ -670,7 +677,7 @@ def listar_proyectos_investigacion(
     skip: int = Query(default=0, ge=0, description="Registros a omitir (paginación)"),
     limit: int = Query(default=100, ge=1, le=500, description="Máximo de registros"),
     db: Database = Depends(get_mongo_db),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_investigacion),
 ) -> List[Dict[str, Any]]:
     filtro: Dict[str, Any] = {}
 
@@ -722,7 +729,7 @@ def probar_validador_jsonschema_en_motor(
         }
     ),
     db: Database = Depends(get_mongo_db),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_investigacion),
 ) -> Dict[str, Any]:
     """
     Envía un documento directo a MongoDB sin pasar por el filtro previo de Pydantic,
@@ -752,7 +759,7 @@ def probar_validador_jsonschema_en_motor(
 def obtener_proyecto_por_id(
     proyecto_id: str,
     db: Database = Depends(get_mongo_db),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_investigacion),
 ) -> Dict[str, Any]:
     filtro = _construir_filtro_identificador(proyecto_id)
     try:
@@ -778,7 +785,7 @@ def obtener_proyecto_por_id(
 def crear_proyecto_investigacion(
     payload: ProyectoInvestigacionCreate,
     db: Database = Depends(get_mongo_db),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_investigacion),
 ) -> Dict[str, Any]:
     documento_bson = payload.to_bson_document()
     try:
@@ -874,7 +881,7 @@ def actualizar_proyecto_put(
     proyecto_id: str,
     payload: ProyectoInvestigacionUpdate,
     db: Database = Depends(get_mongo_db),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_investigacion),
 ) -> Dict[str, Any]:
     return _ejecutar_actualizacion_proyecto(proyecto_id, payload, db)
 
@@ -888,7 +895,7 @@ def actualizar_proyecto_patch(
     proyecto_id: str,
     payload: ProyectoInvestigacionUpdate,
     db: Database = Depends(get_mongo_db),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_investigacion),
 ) -> Dict[str, Any]:
     return _ejecutar_actualizacion_proyecto(proyecto_id, payload, db)
 
@@ -901,7 +908,7 @@ def actualizar_proyecto_patch(
 def eliminar_proyecto_investigacion(
     proyecto_id: str,
     db: Database = Depends(get_mongo_db),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_investigacion),
 ) -> Dict[str, Any]:
     filtro = _construir_filtro_identificador(proyecto_id)
     try:
@@ -939,6 +946,83 @@ def eliminar_proyecto_investigacion(
     except OperationFailure as exc:
         _elevar_http_por_error_mongo(exc)
         raise  # pragma: no cover
+    except Exception as exc:
+        _elevar_http_por_error_mongo(exc)
+        raise  # pragma: no cover
+
+
+# ============================================================================
+# CONSULTA DE ARTÍCULOS CIENTÍFICOS (solo lectura, cualquier rol incluido alumno)
+#   GET /api/mongo/articulos?doi=10.1109/CUCEI.2021&search=...&cuartil=Q1
+#   La búsqueda por DOI es parcial y no distingue mayúsculas; el texto del
+#   usuario se escapa con re.escape, así que no se interpreta como regex.
+# ============================================================================
+def _serializar_articulo(doc: Dict[str, Any]) -> Dict[str, Any]:
+    revista = doc.get("revista") or {}
+    autores = sorted(doc.get("autores") or [], key=lambda a: a.get("orden_autoria") or 0)
+    return {
+        "id": str(doc.get("_id", "")),
+        "doi": str(doc.get("doi", "")),
+        "titulo_articulo": str(doc.get("titulo_articulo", "")),
+        "abstract": doc.get("abstract"),
+        "anio_publicacion": doc.get("anio_publicacion"),
+        "cuartil": doc.get("cuartil"),
+        "factor_impacto": round(_a_float(doc.get("factor_impacto"), 0.0), 3),
+        "afiliacion_udg": bool(doc.get("afiliacion_udg", False)),
+        "revista": {
+            "nombre_revista": revista.get("nombre_revista"),
+            "issn": revista.get("issn"),
+            "indexacion": revista.get("indexacion"),
+            "pais_revista": revista.get("pais_revista"),
+            "sitio_web": revista.get("sitio_web"),
+        },
+        "autores": [
+            {
+                "orden_autoria": a.get("orden_autoria"),
+                "tipo_autor": a.get("tipo_autor"),
+                "nombre": a.get("nombre_autor_externo") or a.get("codigo_udg"),
+                "filiacion": a.get("filiacion_externa") or ("CUCEI · UdeG" if a.get("codigo_udg") else None),
+                "es_autor_correspondencia": bool(a.get("es_autor_correspondencia", False)),
+            }
+            for a in autores
+        ],
+    }
+
+
+@router.get(
+    "/articulos",
+    summary="Consultar artículos científicos (solo lectura) con búsqueda por DOI",
+)
+def consultar_articulos(
+    doi: Optional[str] = Query(default=None, max_length=200, description="DOI completo o parcial"),
+    search: Optional[str] = Query(default=None, max_length=200, description="Texto en el título o la revista"),
+    cuartil: Optional[str] = Query(default=None, pattern="^(Q1|Q2|Q3|Q4|NA)$"),
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Database = Depends(get_mongo_db),
+    _usuario: Any = Depends(consulta_articulos),
+) -> List[Dict[str, Any]]:
+    filtro: Dict[str, Any] = {}
+    if doi and doi.strip():
+        filtro["doi"] = {"$regex": re.escape(doi.strip()), "$options": "i"}
+    if search and search.strip():
+        patron = re.escape(search.strip())
+        filtro["$or"] = [
+            {"titulo_articulo": {"$regex": patron, "$options": "i"}},
+            {"revista.nombre_revista": {"$regex": patron, "$options": "i"}},
+        ]
+    if cuartil:
+        filtro["cuartil"] = cuartil
+
+    try:
+        cursor = (
+            db[COLLECTION_ARTICULOS]
+            .find(filtro)
+            .sort([("anio_publicacion", -1), ("doi", 1)])
+            .skip(skip)
+            .limit(limit)
+        )
+        return [_serializar_articulo(doc) for doc in cursor]
     except Exception as exc:
         _elevar_http_por_error_mongo(exc)
         raise  # pragma: no cover

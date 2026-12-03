@@ -236,19 +236,14 @@ export default function MongoCrudPage() {
     <div className="page">
       <header className="page-header">
         <div>
-          <span className="eyebrow">
-            <i className="eyebrow-dot tone-sage" aria-hidden="true" />
-            MongoDB <span>{nombreDb}</span>
-          </span>
           <h1>Investigación</h1>
           <p>
-            Proyectos, publicaciones y propiedad intelectual del centro. Cada documento pasa por un esquema estricto antes
-            de guardarse, así la información llega completa y consistente.
+            Proyectos, publicaciones y propiedad intelectual del centro.
           </p>
         </div>
         <div className="header-side">
           {health.state === 'loading' && <StatusDot state="idle" label="Verificando conexión" />}
-          {health.state === 'ok' && <StatusDot state="ok" label="Conectado" />}
+          {health.state === 'ok' && <StatusDot state="ok" label="MongoDB conectado" />}
           {health.state === 'error' && <StatusDot state="error" label="Sin conexión" />}
           <RefreshButton
             onClick={() => {

@@ -5,9 +5,9 @@
 // ============================================================================
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Eye, EyeOff, ServerCog, ShieldAlert } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { API_URL, getErrorMessage } from '../services/api.js';
+import { getErrorMessage } from '../services/api.js';
 import { Alert, Brand, Field, IconButton, Spinner, ThemeToggle } from '../components/ui.jsx';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -45,9 +45,9 @@ function fuerzaPassword(pwd) {
 const FUERZA_LABEL = ['Muy débil', 'Débil', 'Aceptable', 'Buena', 'Sólida'];
 
 const INDICE = [
-  ['Control escolar', 'Estudiantes e inscripciones sobre PostgreSQL.'],
-  ['Investigación', 'Proyectos, artículos y propiedad intelectual en MongoDB.'],
-  ['Reglas vivas', 'Triggers que validan cada movimiento antes de guardarlo.'],
+  ['Alumnos', 'Consulta tus datos escolares, materias, calificaciones y becas.'],
+  ['Control escolar', 'Altas, cambios e inscripciones de estudiantes.'],
+  ['Investigación', 'Proyectos de investigación, financiamiento y publicaciones.'],
 ];
 
 export default function LoginRegisterPage() {
@@ -110,44 +110,18 @@ export default function LoginRegisterPage() {
         <Brand />
 
         <div className="auth-hero">
-          <h1>
-            La vida académica del CUCEI, <em>en orden.</em>
-          </h1>
-          <p>
-            Un solo lugar para consultar y mantener la información escolar y la producción científica, con reglas que
-            cuidan la integridad de cada registro.
-          </p>
-          <ol className="auth-index">
-            {INDICE.map(([titulo, texto], i) => (
+          <h1>Sistema de Información Académica</h1>
+          <p>Centro Universitario de Ciencias Exactas e Ingenierías</p>
+          <ul className="auth-index">
+            {INDICE.map(([titulo, texto]) => (
               <li key={titulo}>
-                <b>{String(i + 1).padStart(2, '0')}</b>
                 <strong>{titulo}</strong>
                 <span>{texto}</span>
               </li>
             ))}
-          </ol>
+          </ul>
         </div>
 
-        <div className="auth-preview" aria-hidden="true">
-          <div className="preview-card a">
-            <div className="pc-head">
-              <ShieldAlert size={15} strokeWidth={2} /> Inscripción rechazada
-            </div>
-            <code>trg_validar_inscripcion_grupo</code>
-            <p>Sobrecupo en el grupo D02: cupo de 30 alumnos alcanzado.</p>
-          </div>
-          <div className="preview-card b">
-            <span className="pc-label">Presupuesto de investigación</span>
-            <span className="pc-value">$4.38 M</span>
-            <div className="preview-bars">
-              {[38, 62, 45, 80, 56, 92, 70].map((h, i) => (
-                <i key={i} style={{ height: `${h}%` }} />
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <p className="auth-footer">Universidad de Guadalajara · Centro Universitario de Ciencias Exactas e Ingenierías</p>
       </section>
 
       <section className="auth-main">
@@ -246,9 +220,6 @@ export default function LoginRegisterPage() {
             </button>
           </form>
 
-          <p className="auth-api">
-            <ServerCog size={14} strokeWidth={1.8} /> Servidor: <code>{API_URL}</code>
-          </p>
         </div>
       </section>
     </div>

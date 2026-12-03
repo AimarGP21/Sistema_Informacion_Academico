@@ -22,6 +22,8 @@ LoginRequest = _auth_schema.LoginRequest
 UserResponse = _auth_schema.UserResponse
 TokenResponse = _auth_schema.TokenResponse
 
+ROL_REGISTRO_PUBLICO = "Estudiante"
+
 router = APIRouter(prefix="/api/auth", tags=["Autenticación (JWT + Bcrypt)"])
 
 
@@ -60,13 +62,16 @@ def register_user(
             new_user = cur.fetchone()
 
             # 2. Asignar rol en usuarios_roles
-            cur.execute("SELECT id_rol FROM roles WHERE nombre_rol = %s", (payload.rol,))
+            # El registro público SIEMPRE crea cuentas de Estudiante: los roles con
+            # privilegios (Administrador, Control_Escolar, ...) se asignan desde la base.
+            rol_asignado = ROL_REGISTRO_PUBLICO
+            cur.execute("SELECT id_rol FROM roles WHERE nombre_rol = %s", (rol_asignado,))
             rol_row = cur.fetchone()
             if not rol_row:
                 conn.rollback()
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"El rol '{payload.rol}' no existe en el catálogo de roles.",
+                    detail=f"El rol '{rol_asignado}' no existe en el catálogo de roles.",
                 )
 
             cur.execute(
@@ -75,7 +80,7 @@ def register_user(
             )
             conn.commit()
 
-            roles = [payload.rol]
+            roles = [rol_asignado]
     except psycopg2.errors.UniqueViolation:
         conn.rollback()
         raise HTTPException(

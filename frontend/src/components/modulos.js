@@ -10,15 +10,27 @@ import {
   Database,
   FlaskConical,
   FolderKanban,
+  GraduationCap,
+  IdCard,
   Leaf,
+  Library,
   Users,
 } from 'lucide-react';
+
+// Roles que pueden entrar a cada módulo (deben coincidir con backend/app/core/permisos.py).
+// El backend es quien realmente bloquea (HTTP 403); aquí solo se oculta lo que no aplica.
+export const ROLES_CONTROL_ESCOLAR = ['Administrador', 'Control_Escolar', 'Coordinador_Academico'];
+export const ROLES_INVESTIGACION = ['Administrador', 'Coordinador_Academico', 'Profesor_Investigador'];
+export const ROLES_EXPEDIENTE = ['Estudiante'];
+// Artículos científicos: solo consulta, para cualquier rol (incluido el alumno)
+export const ROLES_ARTICULOS = [...new Set([...ROLES_CONTROL_ESCOLAR, ...ROLES_INVESTIGACION, ...ROLES_EXPEDIENTE])];
 
 export const MODULO_ESCOLAR = {
   key: 'escolar',
   ruta: '/postgres',
   titulo: 'Control escolar',
   motor: 'PostgreSQL',
+  roles: ROLES_CONTROL_ESCOLAR,
   tone: 'peri',
   icon: Database,
   descripcion: 'Padrón de estudiantes, inscripciones a materias y reglas de la base de datos.',
@@ -52,6 +64,7 @@ export const MODULO_INVESTIGACION = {
   ruta: '/mongo',
   titulo: 'Investigación',
   motor: 'MongoDB',
+  roles: ROLES_INVESTIGACION,
   tone: 'sage',
   icon: Leaf,
   descripcion: 'Proyectos, producción científica y propiedad intelectual del centro.',
@@ -80,7 +93,58 @@ export const MODULO_INVESTIGACION = {
   ],
 };
 
-export const MODULOS = [MODULO_ESCOLAR, MODULO_INVESTIGACION];
+export const MODULO_EXPEDIENTE = {
+  key: 'expediente',
+  ruta: '/expediente',
+  titulo: 'Alumno',
+  motor: 'PostgreSQL',
+  roles: ROLES_EXPEDIENTE,
+  tone: 'sky',
+  icon: GraduationCap,
+  descripcion: 'Tus datos escolares, materias inscritas, calificaciones y becas.',
+  apartados: [
+    {
+      vista: 'resumen',
+      titulo: 'Mi expediente',
+      descripcion: 'Consulta tu situación escolar, tus materias y tus becas.',
+      icon: IdCard,
+      tone: 'sky',
+    },
+  ],
+};
+
+export const MODULO_ARTICULOS = {
+  key: 'biblioteca',
+  ruta: '/articulos',
+  titulo: 'Biblioteca',
+  motor: 'MongoDB',
+  roles: ROLES_ARTICULOS,
+  tone: 'lilac',
+  icon: Library,
+  descripcion: 'Artículos científicos publicados por el centro, solo para consulta.',
+  apartados: [
+    {
+      vista: 'articulos',
+      titulo: 'Artículos científicos',
+      descripcion: 'Busca un artículo por su DOI, título o revista.',
+      icon: BookOpen,
+      tone: 'lilac',
+    },
+  ],
+};
+
+export const MODULOS = [MODULO_EXPEDIENTE, MODULO_ESCOLAR, MODULO_INVESTIGACION, MODULO_ARTICULOS];
+
+/** ¿Alguno de los roles del usuario está permitido? */
+export function tieneAlgunRol(rolesUsuario, permitidos) {
+  const roles = Array.isArray(rolesUsuario) ? rolesUsuario : [];
+  return roles.some((r) => permitidos.includes(r));
+}
+
+/** Módulos visibles para el usuario según sus roles (un usuario con varios roles los suma). */
+export function modulosParaRoles(rolesUsuario) {
+  return MODULOS.filter((m) => tieneAlgunRol(rolesUsuario, m.roles));
+}
 
 /** URL de un apartado, p. ej. /postgres?vista=inscripciones */
 export function rutaApartado(modulo, apartado) {

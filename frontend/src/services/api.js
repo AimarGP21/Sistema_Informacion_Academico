@@ -207,6 +207,9 @@ export const sqlApi = {
   candidatosBecaTrigger: () => api.get('/sql/becas/candidatos-trigger').then((r) => r.data),
   createBeca: (payload) => api.post('/sql/becas', payload).then((r) => r.data),
   deleteBeca: (idBeca) => api.delete(`/sql/becas/${idBeca}`).then((r) => r.data),
+
+  // Portal del alumno: solo sus propios datos (el backend lo identifica por el JWT)
+  miExpediente: () => api.get('/sql/mi-expediente').then((r) => r.data),
 };
 
 // ----------------------------------------------------------------------------
@@ -225,6 +228,9 @@ export const mongoApi = {
   deleteProyecto: (id) => api.delete(`/mongo/proyectos/${encodeURIComponent(id)}`).then((r) => r.data),
 
   probarJsonSchema: (documento) => api.post('/mongo/proyectos/probar-jsonschema', documento).then((r) => r.data),
+
+  // Artículos científicos: solo lectura, búsqueda por DOI / título / revista
+  listArticulos: (params) => api.get('/mongo/articulos', { params: cleanParams(params) }).then((r) => r.data),
 };
 
 export default api;

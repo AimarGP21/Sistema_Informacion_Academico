@@ -130,19 +130,14 @@ export default function PostgresCrudPage() {
     <div className="page">
       <header className="page-header">
         <div>
-          <span className="eyebrow">
-            <i className="eyebrow-dot tone-peri" aria-hidden="true" />
-            PostgreSQL <span>sia_cucei_db</span>
-          </span>
           <h1>Control escolar</h1>
           <p>
-            Padrón de estudiantes e inscripciones a materias. Cada alta pasa por los triggers de la base de datos, que
-            deciden si el movimiento es válido antes de guardarlo.
+            Padrón de estudiantes, inscripciones a materias y becas.
           </p>
         </div>
         <div className="header-side">
           {health.state === 'loading' && <StatusDot state="idle" label="Verificando conexión" />}
-          {health.state === 'ok' && <StatusDot state="ok" label="Conectado" />}
+          {health.state === 'ok' && <StatusDot state="ok" label="PostgreSQL conectado" />}
           {health.state === 'error' && <StatusDot state="error" label="Sin conexión" />}
           <RefreshButton onClick={cargarHealth} loading={health.state === 'loading'} label="Revisar conexión" />
         </div>
@@ -883,7 +878,7 @@ function InscripcionesTab({ filtros, setFiltros, onIntento, onIrATriggers }) {
             <>
               Se eliminará la inscripción del alumno <strong>{aEliminar.id_estudiante}</strong> en el grupo{' '}
               <strong>{aEliminar.id_grupo}</strong>. Si solo quieres liberar el lugar, cámbiala a{' '}
-              <em>Baja voluntaria</em>.
+              <strong>Baja voluntaria</strong>.
             </>
           )
         }
@@ -1197,7 +1192,7 @@ function TriggerLab({ triggersPresentes, bitacora, onIntento, limpiarBitacora })
               </span>
               <strong>{titulo}</strong>
               <span>{detalle}</span>
-              <em>{esperado}</em>
+              <strong>{esperado}</strong>
             </button>
           ))}
         </div>

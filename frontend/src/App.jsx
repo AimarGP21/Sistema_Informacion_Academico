@@ -7,11 +7,22 @@ import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocat
 import { Clock, House, LogOut } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { Brand, IconButton, ThemeProvider, ThemeToggle, ToastProvider } from './components/ui.jsx';
-import { MODULOS, rutaApartado, vistaActiva } from './components/modulos.js';
+import {
+  MODULO_ARTICULOS,
+  MODULO_ESCOLAR,
+  MODULO_EXPEDIENTE,
+  MODULO_INVESTIGACION,
+  modulosParaRoles,
+  rutaApartado,
+  tieneAlgunRol,
+  vistaActiva,
+} from './components/modulos.js';
 import InicioPage from './pages/InicioPage.jsx';
 import LoginRegisterPage from './pages/LoginRegisterPage.jsx';
 import PostgresCrudPage from './pages/PostgresCrudPage.jsx';
 import MongoCrudPage from './pages/MongoCrudPage.jsx';
+import MiExpedientePage from './pages/MiExpedientePage.jsx';
+import ArticulosPage from './pages/ArticulosPage.jsx';
 
 function RutaProtegida() {
   const { isAuthenticated } = useAuth();
@@ -19,6 +30,21 @@ function RutaProtegida() {
   if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: location }} />;
   return <Outlet />;
 }
+
+/** Bloquea por URL los módulos que el rol no puede ver (el backend además responde 403). */
+function RutaConRol({ roles }) {
+  const { user } = useAuth();
+  if (!tieneAlgunRol(user?.roles, roles)) return <Navigate to="/inicio" replace />;
+  return <Outlet />;
+}
+
+const NOMBRE_ROL = {
+  Administrador: 'Administrador',
+  Control_Escolar: 'Control Escolar',
+  Coordinador_Academico: 'Coordinador académico',
+  Profesor_Investigador: 'Profesor investigador',
+  Estudiante: 'Estudiante',
+};
 
 function tiempoRestante(exp) {
   if (!exp) return null;
@@ -29,6 +55,7 @@ function tiempoRestante(exp) {
 
 function MenuPrincipal() {
   const location = useLocation();
+  const { user } = useAuth();
   const vista = new URLSearchParams(location.search).get('vista');
 
   return (
@@ -40,10 +67,9 @@ function MenuPrincipal() {
         <span className="nav-label">Inicio</span>
       </NavLink>
 
-      {MODULOS.map((modulo) => (
+      {modulosParaRoles(user?.roles).map((modulo) => (
         <div key={modulo.key} className="nav-group" role="group" aria-labelledby={`nav-${modulo.key}`}>
           <span className="nav-section" id={`nav-${modulo.key}`}>
-            <i className={`eyebrow-dot tone-${modulo.tone}`} aria-hidden="true" />
             {modulo.titulo}
           </span>
           {modulo.apartados.map((apartado) => {
@@ -92,7 +118,7 @@ function Layout() {
               </span>
               <div className="session-info">
                 <strong title={nombre}>{nombre}</strong>
-                <span>{roles.length ? roles.join(', ') : 'Sesión activa'}</span>
+                <span>{roles.length ? roles.map((r) => NOMBRE_ROL[r] || r).join(' · ') : 'Sesión activa'}</span>
               </div>
             </div>
             <div className="session-meta">
@@ -132,8 +158,18 @@ export default function App() {
               <Route element={<RutaProtegida />}>
                 <Route element={<Layout />}>
                   <Route path="/inicio" element={<InicioPage />} />
-                  <Route path="/postgres" element={<PostgresCrudPage />} />
-                  <Route path="/mongo" element={<MongoCrudPage />} />
+                  <Route element={<RutaConRol roles={MODULO_EXPEDIENTE.roles} />}>
+                    <Route path="/expediente" element={<MiExpedientePage />} />
+                  </Route>
+                  <Route element={<RutaConRol roles={MODULO_ARTICULOS.roles} />}>
+                    <Route path="/articulos" element={<ArticulosPage />} />
+                  </Route>
+                  <Route element={<RutaConRol roles={MODULO_ESCOLAR.roles} />}>
+                    <Route path="/postgres" element={<PostgresCrudPage />} />
+                  </Route>
+                  <Route element={<RutaConRol roles={MODULO_INVESTIGACION.roles} />}>
+                    <Route path="/mongo" element={<MongoCrudPage />} />
+                  </Route>
                 </Route>
               </Route>
               <Route path="*" element={<Navigate to="/inicio" replace />} />

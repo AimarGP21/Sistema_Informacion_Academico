@@ -4,9 +4,10 @@
 // Archivo: frontend/src/pages/InicioPage.jsx
 // ============================================================================
 import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { MODULOS, rutaApartado } from '../components/modulos.js';
+import { modulosParaRoles, rutaApartado } from '../components/modulos.js';
+import { EmptyState } from '../components/ui.jsx';
 
 function saludo() {
   const hora = new Date().getHours();
@@ -15,37 +16,34 @@ function saludo() {
   return 'Buenas noches';
 }
 
-function fechaDeHoy() {
-  const texto = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
-  return texto.charAt(0).toUpperCase() + texto.slice(1);
-}
 
 export default function InicioPage() {
   const { user } = useAuth();
   const nombre = String(user?.username || user?.email || '').split('@')[0];
+  const modulos = modulosParaRoles(user?.roles);
 
   return (
     <div className="page">
       <header className="page-header">
         <div>
-          <span className="eyebrow">
-            <i className="eyebrow-dot tone-stone" aria-hidden="true" />
-            Inicio <span>{fechaDeHoy()}</span>
-          </span>
           <h1>
             {saludo()}
-            {nombre && (
-              <>
-                , <em>{nombre}</em>
-              </>
-            )}
+            {nombre && `, ${nombre}`}
           </h1>
-          <p>Elige un apartado para empezar. También los tienes siempre a la mano en el menú de la izquierda.</p>
+          <p>Elige un apartado para empezar.</p>
         </div>
       </header>
 
-      {MODULOS.map((modulo) => {
-        const { key, titulo, motor, descripcion, tone, icon: IconoModulo } = modulo;
+      {modulos.length === 0 && (
+        <section className="card">
+          <EmptyState icon={ShieldAlert} title="Tu cuenta aún no tiene apartados asignados">
+            Pide a Control Escolar que revise los roles de tu usuario.
+          </EmptyState>
+        </section>
+      )}
+
+      {modulos.map((modulo) => {
+        const { key, titulo, descripcion, tone, icon: IconoModulo } = modulo;
         return (
         <section key={key} className="home-module" aria-labelledby={`modulo-${key}`}>
           <div className="home-module-head">
@@ -56,7 +54,6 @@ export default function InicioPage() {
               <h2 id={`modulo-${key}`}>{titulo}</h2>
               <p>{descripcion}</p>
             </div>
-            <span className="card-caption">{motor}</span>
           </div>
 
           <div className="shortcut-grid">

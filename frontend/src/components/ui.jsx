@@ -62,11 +62,11 @@ export function Brand() {
   return (
     <div className="brand">
       <span className="brand-mark" aria-hidden="true">
-        S
+        SIA
       </span>
       <div className="brand-text">
         <strong>SIA</strong>
-        <span>CUCEI · UdeG</span>
+        <span>Universidad de Guadalajara</span>
       </div>
     </div>
   );
@@ -211,8 +211,8 @@ export function Modal({ open, title, subtitle, onClose, children, footer, size =
       <div className={`modal modal-${size}`} role="dialog" aria-modal="true" aria-label={title}>
         <header className="modal-header">
           <div>
-            {subtitle && <span className="modal-kicker">{subtitle}</span>}
             <h3>{title}</h3>
+            {subtitle && <p className="modal-kicker">{subtitle}</p>}
           </div>
           <IconButton icon={X} label="Cerrar" onClick={onClose} />
         </header>

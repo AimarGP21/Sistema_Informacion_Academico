@@ -256,6 +256,13 @@ def _resolver_dependencia_auth() -> Callable[..., Any]:
 
 require_auth = _resolver_dependencia_auth()
 
+# Control de acceso por rol (tipo SIIAU): el padrón, las inscripciones y las becas
+# solo los administra el personal escolar; el alumno consulta únicamente lo suyo.
+from app.core.permisos import ROLES_CONTROL_ESCOLAR, ROLES_EXPEDIENTE, requerir_roles  # noqa: E402
+
+solo_control_escolar = requerir_roles(ROLES_CONTROL_ESCOLAR, require_auth)
+solo_estudiante = requerir_roles(ROLES_EXPEDIENTE, require_auth)
+
 router = APIRouter(
     prefix="/api/sql",
     tags=["Módulos 4 y 5 - PostgreSQL (Estudiantes e Inscripciones)"],
@@ -351,7 +358,7 @@ def listar_estudiantes(
     skip: int = Query(default=0, ge=0, description="Registros a omitir (paginación)"),
     limit: int = Query(default=100, ge=1, le=500, description="Máximo de registros"),
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> List[Dict[str, Any]]:
     condiciones: List[sql.Composable] = []
     params: Dict[str, Any] = {"skip": skip, "limit": limit}
@@ -390,7 +397,7 @@ def listar_estudiantes(
 def obtener_estudiante(
     id_estudiante: int = PathParam(..., ge=1),
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> Dict[str, Any]:
     return _buscar_estudiante(conn, id_estudiante)
 
@@ -404,7 +411,7 @@ def obtener_estudiante(
 def crear_estudiante(
     payload: EstudianteCreate,
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> Dict[str, Any]:
     campos = payload.campos_insercion()
     return _escribir(conn, _sql_insert("estudiantes", campos), campos)
@@ -432,7 +439,7 @@ def actualizar_estudiante_put(
     payload: EstudianteUpdate,
     id_estudiante: int = PathParam(..., ge=1),
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> Dict[str, Any]:
     return _actualizar_estudiante(id_estudiante, payload, conn)
 
@@ -446,7 +453,7 @@ def actualizar_estudiante_patch(
     payload: EstudianteUpdate,
     id_estudiante: int = PathParam(..., ge=1),
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> Dict[str, Any]:
     return _actualizar_estudiante(id_estudiante, payload, conn)
 
@@ -459,7 +466,7 @@ def actualizar_estudiante_patch(
 def eliminar_estudiante(
     id_estudiante: int = PathParam(..., ge=1),
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> Dict[str, Any]:
     fila = _escribir(
         conn,
@@ -501,7 +508,7 @@ def listar_inscripciones(
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=100, ge=1, le=500),
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> List[Dict[str, Any]]:
     condiciones: List[sql.Composable] = []
     params: Dict[str, Any] = {"skip": skip, "limit": limit}
@@ -533,7 +540,7 @@ def obtener_inscripcion(
     id_estudiante: int = PathParam(..., ge=1),
     id_grupo: int = PathParam(..., ge=1),
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> Dict[str, Any]:
     filas = _consultar(
         conn,
@@ -555,7 +562,7 @@ def obtener_inscripcion(
 def crear_inscripcion(
     payload: InscripcionCreate,
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> Dict[str, Any]:
     campos = payload.campos_insercion()
     return _escribir(conn, _sql_insert("inscripciones_materias", campos), campos)
@@ -587,7 +594,7 @@ def actualizar_inscripcion_put(
     id_estudiante: int = PathParam(..., ge=1),
     id_grupo: int = PathParam(..., ge=1),
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> Dict[str, Any]:
     return _actualizar_inscripcion(id_estudiante, id_grupo, payload, conn)
 
@@ -602,7 +609,7 @@ def actualizar_inscripcion_patch(
     id_estudiante: int = PathParam(..., ge=1),
     id_grupo: int = PathParam(..., ge=1),
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> Dict[str, Any]:
     return _actualizar_inscripcion(id_estudiante, id_grupo, payload, conn)
 
@@ -616,7 +623,7 @@ def eliminar_inscripcion(
     id_estudiante: int = PathParam(..., ge=1),
     id_grupo: int = PathParam(..., ge=1),
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> Dict[str, Any]:
     fila = _escribir(
         conn,
@@ -648,7 +655,7 @@ def listar_becas(
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=100, ge=1, le=500),
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> List[Dict[str, Any]]:
     condiciones: List[sql.Composable] = []
     params: Dict[str, Any] = {"skip": skip, "limit": limit}
@@ -674,7 +681,7 @@ def listar_becas(
 )
 def obtener_candidatos_trigger_beca(
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> Dict[str, Any]:
     promedio_bajo = _consultar(
         conn,
@@ -716,7 +723,7 @@ def obtener_candidatos_trigger_beca(
 def crear_beca(
     payload: BecaCreate,
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> Dict[str, Any]:
     campos = payload.campos_insercion()
     return _escribir(conn, _sql_insert("becas_asignadas", campos), campos)
@@ -730,7 +737,7 @@ def crear_beca(
 def eliminar_beca(
     id_beca: int = PathParam(..., ge=1),
     conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(require_auth),
+    _usuario: Any = Depends(solo_control_escolar),
 ) -> Dict[str, Any]:
     fila = _escribir(
         conn,
@@ -747,3 +754,65 @@ def eliminar_beca(
         "mensaje": f"Beca ID {id_beca} eliminada correctamente.",
         "id_beca": fila["id_beca"],
     }
+
+
+# ============================================================================
+# 8. PORTAL DEL ALUMNO: "MI EXPEDIENTE" (solo lectura, solo sus propios datos)
+#    El alumno se identifica por el id_usuario firmado en su JWT, nunca por un
+#    parámetro de la URL, así que no puede consultar el expediente de otro.
+# ============================================================================
+@router.get(
+    "/mi-expediente",
+    summary="Expediente del alumno autenticado: datos, materias inscritas y becas",
+)
+def consultar_mi_expediente(
+    conn: psycopg.Connection = Depends(obtener_conexion_pg),
+    usuario: Dict[str, Any] = Depends(solo_estudiante),
+) -> Dict[str, Any]:
+    alumno = _consultar(
+        conn,
+        """
+        SELECT e.id_estudiante, e.matricula, e.nombre, e.apellido, e.estatus_escolar,
+               p.nombre AS programa, p.nivel, c.nombre_cohorte,
+               x.creditos_cursados, x.promedio::FLOAT AS promedio
+          FROM estudiantes e
+          JOIN programas_academicos p ON p.id_programa = e.id_programa
+          JOIN cohortes c ON c.id_cohorte = e.id_cohorte
+          LEFT JOIN expedientes_academicos x ON x.id_estudiante = e.id_estudiante
+         WHERE e.id_usuario = %s
+        """,
+        (usuario.get("id_usuario"),),
+    )
+    if not alumno:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tu cuenta no está vinculada a un registro de alumno. Acude a Control Escolar.",
+        )
+    id_estudiante = alumno[0]["id_estudiante"]
+
+    materias = _consultar(
+        conn,
+        """
+        SELECT i.id_grupo, i.fecha_inscripcion, i.estatus,
+               m.clave_materia, m.nombre AS materia, m.creditos,
+               g.clave_grupo, g.aula, ce.nombre_ciclo AS ciclo,
+               (SELECT ROUND(SUM(ca.calificacion * es.porcentaje / 100), 2)::FLOAT
+                  FROM calificaciones_evaluacion ca
+                  JOIN esquemas_evaluacion es ON es.id_esquema = ca.id_esquema
+                 WHERE ca.id_estudiante = i.id_estudiante AND ca.id_grupo = i.id_grupo) AS calificacion
+          FROM inscripciones_materias i
+          JOIN grupos_clase g ON g.id_grupo = i.id_grupo
+          JOIN materias m ON m.id_materia = g.id_materia
+          JOIN ciclos_escolares ce ON ce.id_ciclo = g.id_ciclo
+         WHERE i.id_estudiante = %s
+         ORDER BY ce.fecha_inicio DESC, m.nombre
+        """,
+        (id_estudiante,),
+    )
+    becas = _consultar(
+        conn,
+        "SELECT id_beca, nombre_beca, porcentaje, fecha_inicio, fecha_fin "
+        "FROM becas_asignadas WHERE id_estudiante = %s ORDER BY fecha_inicio DESC",
+        (id_estudiante,),
+    )
+    return {"estudiante": alumno[0], "materias": materias, "becas": becas}
