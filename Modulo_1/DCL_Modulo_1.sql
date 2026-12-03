@@ -16,22 +16,40 @@
 -- ============================================================================
 -- Se utiliza un bloque anónimo PL/pgSQL para garantizar que el script pueda
 -- ejecutarse múltiples veces en entornos locales, de pruebas o integración
--- continua sin arrojar errores de duplicidad de roles.
+-- continua sin arrojar errores de duplicidad de roles ni exponer contraseñas
+-- en texto plano dentro del repositorio.
+--
+-- Para asignar contraseñas desde psql / entorno sin escribirlas en el archivo:
+--   SET sia.app_backend_password = '<tu_password_seguro>';
+--   SET sia.auditor_bi_password  = '<tu_password_auditor>';
+--   \i Modulo_1/DCL_Modulo_1.sql
+-- O posteriormente mediante:
+--   ALTER ROLE rol_app_backend WITH PASSWORD '<tu_password_seguro>';
 DO $$
+DECLARE
+    v_app_pwd     TEXT := NULLIF(current_setting('sia.app_backend_password', true), '');
+    v_auditor_pwd TEXT := NULLIF(current_setting('sia.auditor_bi_password', true), '');
 BEGIN
     -- 1.1 Rol Operativo del Backend / API de Autenticación
     -- Diseñado exclusivamente para que la capa de aplicación gestione sesiones,
     -- altas de cuentas y asignación de roles sin privilegios de superusuario.
     IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'rol_app_backend') THEN
-        CREATE ROLE rol_app_backend WITH
-            LOGIN
-            PASSWORD 'SIA_AppBackend_#2026!Sec'
-            NOSUPERUSER
-            NOCREATEDB
-            NOCREATEROLE
-            NOINHERIT
-            CONNECTION LIMIT 50;
-        RAISE NOTICE 'Rol [rol_app_backend] creado exitosamente.';
+        IF v_app_pwd IS NOT NULL THEN
+            EXECUTE format(
+                'CREATE ROLE rol_app_backend WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT CONNECTION LIMIT 50',
+                v_app_pwd
+            );
+            RAISE NOTICE 'Rol [rol_app_backend] creado exitosamente con contraseña provista por sesión.';
+        ELSE
+            CREATE ROLE rol_app_backend WITH
+                LOGIN
+                NOSUPERUSER
+                NOCREATEDB
+                NOCREATEROLE
+                NOINHERIT
+                CONNECTION LIMIT 50;
+            RAISE NOTICE 'Rol [rol_app_backend] creado sin contraseña hardcodeada. Asigne su secreto con ALTER ROLE o variable sia.app_backend_password.';
+        END IF;
     ELSE
         RAISE NOTICE 'Rol [rol_app_backend] ya existe. Se conserva configuración base.';
     END IF;
@@ -40,15 +58,22 @@ BEGIN
     -- Diseñado para herramientas de visualización (Power BI, Metabase, Tableau)
     -- y auditores institucionales con acceso estricto de solo lectura a métricas.
     IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'rol_auditor_analitica') THEN
-        CREATE ROLE rol_auditor_analitica WITH
-            LOGIN
-            PASSWORD 'SIA_AuditorBI_#2026!Read'
-            NOSUPERUSER
-            NOCREATEDB
-            NOCREATEROLE
-            NOINHERIT
-            CONNECTION LIMIT 15;
-        RAISE NOTICE 'Rol [rol_auditor_analitica] creado exitosamente.';
+        IF v_auditor_pwd IS NOT NULL THEN
+            EXECUTE format(
+                'CREATE ROLE rol_auditor_analitica WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT CONNECTION LIMIT 15',
+                v_auditor_pwd
+            );
+            RAISE NOTICE 'Rol [rol_auditor_analitica] creado exitosamente con contraseña provista por sesión.';
+        ELSE
+            CREATE ROLE rol_auditor_analitica WITH
+                LOGIN
+                NOSUPERUSER
+                NOCREATEDB
+                NOCREATEROLE
+                NOINHERIT
+                CONNECTION LIMIT 15;
+            RAISE NOTICE 'Rol [rol_auditor_analitica] creado sin contraseña hardcodeada. Asigne su secreto con ALTER ROLE o variable sia.auditor_bi_password.';
+        END IF;
     ELSE
         RAISE NOTICE 'Rol [rol_auditor_analitica] ya existe. Se conserva configuración base.';
     END IF;
@@ -92,7 +117,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE usuarios_roles TO rol_app_backend;
 -- la estructura de permisos definida por arquitectura.
 GRANT SELECT ON TABLE roles, permisos, roles_permisos TO rol_app_backend;
 
--- 3.3 Permisos sobre Secuencias (SERIAL / Autoincrementales)
+-- 3.3 Permisos sobre Secuencias (IDENTITY / Autoincrementales)
 -- Indispensables para que las operaciones INSERT ejecutadas por rol_app_backend
 -- puedan invocar nextval() y currval() sin error de permisos.
 GRANT USAGE, SELECT ON SEQUENCE
