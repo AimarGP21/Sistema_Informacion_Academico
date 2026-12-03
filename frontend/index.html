@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ece8e1" />
+    <title>SIA · Sistema de Información Académica · CUCEI</title>
+    <script>
+      // Aplica el tema guardado antes de pintar para evitar parpadeo
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem('sia_cucei_theme') || 'light';
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
