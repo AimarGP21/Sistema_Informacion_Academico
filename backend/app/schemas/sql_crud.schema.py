@@ -166,3 +166,48 @@ class EliminarInscripcionResponse(BaseModel):
     mensaje: str
     id_estudiante: int
     id_grupo: int
+
+
+# ----------------------------------------------------------------------------
+# 5. Esquemas CRUD para la tabla becas_asignadas (Módulo 4)
+#    Protegida por trg_validar_otorgamiento_beca (RAISE EXCEPTION P0002)
+# ----------------------------------------------------------------------------
+NombreBeca = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+class BecaCreate(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "nombre_beca": "Beca de Excelencia Académica",
+                "porcentaje": 100,
+                "fecha_inicio": "2026-08-01",
+                "fecha_fin": None,
+                "id_estudiante": 1,
+            }
+        }
+    )
+
+    nombre_beca: NombreBeca
+    porcentaje: int = Field(..., ge=1, le=100, description="Porcentaje de beca entre 1 y 100")
+    fecha_inicio: date
+    fecha_fin: Optional[date] = None
+    id_estudiante: IdEntero
+
+    def campos_insercion(self) -> Dict[str, Any]:
+        return _valores_sql(self.model_dump())
+
+
+class BecaResponse(BaseModel):
+    id_beca: int
+    nombre_beca: str
+    porcentaje: int
+    fecha_inicio: date
+    fecha_fin: Optional[date] = None
+    id_estudiante: int
+
+
+class EliminarBecaResponse(BaseModel):
+    mensaje: str
+    id_beca: int
+

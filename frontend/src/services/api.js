@@ -140,15 +140,15 @@ function extractToken(data) {
 
 export const authApi = {
   /**
-   * Login con usuario o correo. Envía JSON {username, password}; si el backend usa
-   * OAuth2PasswordRequestForm (form-urlencoded) y responde 422, reintenta en ese formato.
+   * Login con usuario o correo. Envía JSON {username_or_email, password} alineado con auth.schema.py;
+   * si el backend usa OAuth2PasswordRequestForm (form-urlencoded) y responde 422, reintenta en ese formato.
    */
   async login({ username, password }) {
     let data;
     try {
       ({ data } = await api.post(
         AUTH_PATHS.login,
-        { username, password },
+        { username_or_email: username, password },
         { skipAuthRedirect: true },
       ));
     } catch (error) {
@@ -202,6 +202,11 @@ export const sqlApi = {
     api.patch(`/sql/inscripciones/${idEstudiante}/${idGrupo}`, payload).then((r) => r.data),
   deleteInscripcion: (idEstudiante, idGrupo) =>
     api.delete(`/sql/inscripciones/${idEstudiante}/${idGrupo}`).then((r) => r.data),
+
+  listBecas: (params) => api.get('/sql/becas', { params: cleanParams(params) }).then((r) => r.data),
+  candidatosBecaTrigger: () => api.get('/sql/becas/candidatos-trigger').then((r) => r.data),
+  createBeca: (payload) => api.post('/sql/becas', payload).then((r) => r.data),
+  deleteBeca: (idBeca) => api.delete(`/sql/becas/${idBeca}`).then((r) => r.data),
 };
 
 // ----------------------------------------------------------------------------

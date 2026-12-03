@@ -1,5 +1,5 @@
 from typing import List, Literal
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field
 
 RolValido = Literal[
     "Administrador",
@@ -18,7 +18,14 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    username_or_email: str = Field(..., min_length=3, description="Username o correo electrónico")
+    model_config = ConfigDict(populate_by_name=True)
+
+    username_or_email: str = Field(
+        ...,
+        min_length=3,
+        validation_alias=AliasChoices("username_or_email", "username", "email"),
+        description="Username o correo electrónico (acepta 'username_or_email', 'username' o 'email')",
+    )
     password: str = Field(..., min_length=1)
 
 

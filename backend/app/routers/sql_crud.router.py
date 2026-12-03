@@ -89,6 +89,9 @@ InscripcionCreate = _schemas_mod.InscripcionCreate
 InscripcionUpdate = _schemas_mod.InscripcionUpdate
 InscripcionResponse = _schemas_mod.InscripcionResponse
 EliminarInscripcionResponse = _schemas_mod.EliminarInscripcionResponse
+BecaCreate = _schemas_mod.BecaCreate
+BecaResponse = _schemas_mod.BecaResponse
+EliminarBecaResponse = _schemas_mod.EliminarBecaResponse
 
 
 # ----------------------------------------------------------------------------
@@ -628,4 +631,119 @@ def eliminar_inscripcion(
         "mensaje": f"Inscripción del estudiante {id_estudiante} en el grupo {id_grupo} eliminada correctamente.",
         "id_estudiante": fila["id_estudiante"],
         "id_grupo": fila["id_grupo"],
+    }
+
+
+# ============================================================================
+# 7. ENDPOINTS DE BECAS (MÓDULO 4) Y TRIGGER 2 (trg_validar_otorgamiento_beca)
+# ============================================================================
+@router.get(
+    "/becas",
+    response_model=List[BecaResponse],
+    summary="Listar becas asignadas",
+)
+def listar_becas(
+    id_estudiante: Optional[int] = Query(default=None, ge=1),
+    nombre_beca: Optional[str] = Query(default=None),
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=500),
+    conn: psycopg.Connection = Depends(obtener_conexion_pg),
+    _usuario: Any = Depends(require_auth),
+) -> List[Dict[str, Any]]:
+    condiciones: List[sql.Composable] = []
+    params: Dict[str, Any] = {"skip": skip, "limit": limit}
+
+    if id_estudiante is not None:
+        condiciones.append(sql.SQL("id_estudiante = %(id_estudiante)s"))
+        params["id_estudiante"] = id_estudiante
+    if nombre_beca is not None:
+        condiciones.append(sql.SQL("nombre_beca ILIKE %(nombre_beca)s"))
+        params["nombre_beca"] = f"%{nombre_beca.strip()}%"
+
+    consulta = (
+        sql.SQL("SELECT * FROM becas_asignadas")
+        + _sql_where(condiciones)
+        + sql.SQL(" ORDER BY id_beca DESC OFFSET %(skip)s LIMIT %(limit)s")
+    )
+    return _consultar(conn, consulta, params)
+
+
+@router.get(
+    "/becas/candidatos-trigger",
+    summary="Obtener estudiantes de ejemplo para probar trg_validar_otorgamiento_beca en vivo",
+)
+def obtener_candidatos_trigger_beca(
+    conn: psycopg.Connection = Depends(obtener_conexion_pg),
+    _usuario: Any = Depends(require_auth),
+) -> Dict[str, Any]:
+    promedio_bajo = _consultar(
+        conn,
+        """
+        SELECT e.id_estudiante, e.matricula, e.nombre, e.apellido, e.estatus_escolar,
+               COALESCE(x.promedio, 0.00)::FLOAT AS promedio
+        FROM estudiantes e
+        LEFT JOIN expedientes_academicos x ON e.id_estudiante = x.id_estudiante
+        WHERE e.estatus_escolar = 'activo' AND COALESCE(x.promedio, 0.00) < 8.50
+        ORDER BY COALESCE(x.promedio, 0.00) ASC
+        LIMIT 1
+        """,
+    )
+    no_activo = _consultar(
+        conn,
+        """
+        SELECT e.id_estudiante, e.matricula, e.nombre, e.apellido, e.estatus_escolar,
+               COALESCE(x.promedio, 0.00)::FLOAT AS promedio
+        FROM estudiantes e
+        LEFT JOIN expedientes_academicos x ON e.id_estudiante = x.id_estudiante
+        WHERE e.estatus_escolar <> 'activo'
+        ORDER BY e.id_estudiante ASC
+        LIMIT 1
+        """,
+    )
+    return {
+        "activo_promedio_bajo": promedio_bajo[0] if promedio_bajo else None,
+        "no_activo": no_activo[0] if no_activo else None,
+    }
+
+
+@router.post(
+    "/becas",
+    response_model=BecaResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Asignar una beca a un estudiante (detona trg_validar_otorgamiento_beca / P0002)",
+    responses={400: {"description": "Rechazado por trg_validar_otorgamiento_beca u otra regla de integridad"}},
+)
+def crear_beca(
+    payload: BecaCreate,
+    conn: psycopg.Connection = Depends(obtener_conexion_pg),
+    _usuario: Any = Depends(require_auth),
+) -> Dict[str, Any]:
+    campos = payload.campos_insercion()
+    return _escribir(conn, _sql_insert("becas_asignadas", campos), campos)
+
+
+@router.delete(
+    "/becas/{id_beca}",
+    response_model=EliminarBecaResponse,
+    summary="Eliminar una beca asignada por su ID",
+)
+def eliminar_beca(
+    id_beca: int = PathParam(..., ge=1),
+    conn: psycopg.Connection = Depends(obtener_conexion_pg),
+    _usuario: Any = Depends(require_auth),
+) -> Dict[str, Any]:
+    fila = _escribir(
+        conn,
+        "DELETE FROM becas_asignadas WHERE id_beca = %s RETURNING id_beca",
+        (id_beca,),
+        operacion=OPERACION_ELIMINAR,
+    )
+    if fila is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No se encontró la beca con ID {id_beca}.",
+        )
+    return {
+        "mensaje": f"Beca ID {id_beca} eliminada correctamente.",
+        "id_beca": fila["id_beca"],
     }
