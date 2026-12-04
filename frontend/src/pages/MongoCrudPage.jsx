@@ -1,32 +1,26 @@
 // ============================================================================
 // SISTEMA DE INFORMACIÓN ACADÉMICA (SIA) - CUCEI / UDG
-// CRUD MongoDB (Módulo 7) + KPIs de investigación + Probador $jsonSchema
+// CRUD MongoDB (Módulo 7) + KPIs de investigación
 // Archivo: frontend/src/pages/MongoCrudPage.jsx
 // ============================================================================
 // Backend: backend/app/routers/mongo_crud.router.py  (prefijo /api/mongo)
-//   - proyectos_investigacion -> tabla + modal con validaciones espejo de $jsonSchema
+//   - proyectos_investigacion -> tabla + modal de alta/edición con validación de campos
 //   - /kpis                    -> tarjetas y gráficas de métricas
-//   - /proyectos/probar-jsonschema -> demostración en vivo del rechazo (código 121)
 // ============================================================================
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Award,
   ChartColumn,
-  Check,
-  CircleAlert,
   FileText,
   FolderKanban,
   Pencil,
-  Play,
   Plus,
   SearchX,
   ShieldAlert,
-  ShieldCheck,
   Trash2,
   TrendingUp,
   Wallet,
-  X,
 } from 'lucide-react';
 import { extractRuleName, getErrorMessage, mongoApi, stripRulePrefix } from '../services/api.js';
 import { MODULO_INVESTIGACION, vistaActiva } from '../components/modulos.js';
@@ -74,9 +68,9 @@ const PROYECTO_VACIO = {
 };
 
 // ----------------------------------------------------------------------------
-// Reglas espejo del validador $jsonSchema de proyectos_investigacion
+// Validación de campos del formulario de proyectos (mismas reglas que la base)
 // ----------------------------------------------------------------------------
-function reglasJsonSchema(f, catalogos) {
+function reglasProyecto(f, catalogos) {
   const codigo = f.codigo_proyecto.trim();
   const titulo = f.titulo_proyecto.trim();
   const monto = f.monto_financiado === '' ? NaN : Number(f.monto_financiado);
@@ -237,9 +231,7 @@ export default function MongoCrudPage() {
       <header className="page-header">
         <div>
           <h1>Investigación</h1>
-          <p>
-            Proyectos, publicaciones y propiedad intelectual del centro.
-          </p>
+          <p>Proyectos, publicaciones y propiedad intelectual del centro.</p>
         </div>
         <div className="header-side">
           {health.state === 'loading' && <StatusDot state="idle" label="Verificando conexión" />}
@@ -277,7 +269,6 @@ export default function MongoCrudPage() {
 
       {tab === 'proyectos' && <ProyectosTab catalogos={catalogos} onCambio={cargarKpis} />}
       {tab === 'metricas' && <MetricasTab kpis={kpis} loading={kpisLoading} error={kpisError} onRetry={cargarKpis} />}
-      {tab === 'validador' && <ValidadorTab catalogos={catalogos} />}
     </div>
   );
 }
@@ -398,12 +389,11 @@ function ProyectosTab({ catalogos, onCambio }) {
 
   useEffect(() => setPage(0), [searchDebounced, estatus, origen, pageSize]);
 
-  const reglas = useMemo(() => reglasJsonSchema(form, catalogos), [form, catalogos]);
+  const reglas = useMemo(() => reglasProyecto(form, catalogos), [form, catalogos]);
   const errorDe = (campo) => {
     const r = reglas.find((x) => x.campo === campo);
     return r && !r.ok && (tocados[campo] || intentoEnvio) ? r.msg : undefined;
   };
-  const reglasOk = reglas.filter((r) => r.ok).length;
 
   const abrirCrear = () => {
     setForm(PROYECTO_VACIO);
@@ -568,7 +558,9 @@ function ProyectosTab({ catalogos, onCambio }) {
                   <td className="small hide-md">
                     <div className="date-range">
                       <span>{fmtDate(p.fecha_inicio)}</span>
-                      <span className="muted">{p.fecha_fin ? `al ${fmtDate(p.fecha_fin)}` : 'Sin fecha de cierre'}</span>
+                      <span className="muted">
+                        {p.fecha_fin ? `al ${fmtDate(p.fecha_fin)}` : 'Sin fecha de cierre'}
+                      </span>
                     </div>
                   </td>
                   <td className="actions">
@@ -607,11 +599,6 @@ function ProyectosTab({ catalogos, onCambio }) {
         subtitle={modal?.modo === 'crear' ? 'Proyecto de investigación' : 'Editar proyecto'}
         footer={
           <>
-            <span className="muted small">
-              {reglasOk === reglas.length
-                ? 'El documento cumple el esquema'
-                : `Faltan ${reglas.length - reglasOk} reglas por cumplir`}
-            </span>
             <div className="toolbar-spacer" />
             <button className="btn btn-ghost" onClick={() => setModal(null)} disabled={guardando}>
               Cancelar
@@ -622,139 +609,109 @@ function ProyectosTab({ catalogos, onCambio }) {
           </>
         }
       >
-        <div className="modal-split">
-          <form id="form-proyecto" className="form-grid" onSubmit={guardar} noValidate>
-            {errorModal && <RechazoMongo mensaje={errorModal} className="span-2" />}
-            <Field label="Código del proyecto" error={errorDe('codigo_proyecto')} required>
-              <input
-                value={form.codigo_proyecto}
-                onChange={cambiar('codigo_proyecto')}
-                onBlur={tocar('codigo_proyecto')}
-                maxLength={30}
-                placeholder="PROY-CUCEI-2026-2001"
-              />
-            </Field>
-            <Field label="Estatus" error={errorDe('estatus')} required>
-              <select value={form.estatus} onChange={cambiar('estatus')}>
-                {catalogos.estatus_proyecto.map((s) => (
-                  <option key={s} value={s}>
-                    {label(s)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Título" error={errorDe('titulo_proyecto')} className="span-2" required>
-              <input
-                value={form.titulo_proyecto}
-                onChange={cambiar('titulo_proyecto')}
-                onBlur={tocar('titulo_proyecto')}
-                maxLength={255}
-                placeholder="Nombre completo del proyecto"
-              />
-            </Field>
-            <Field label="Resumen ejecutivo" className="span-2" hint="Opcional">
-              <textarea
-                rows={3}
-                value={form.resumen_ejecutivo}
-                onChange={cambiar('resumen_ejecutivo')}
-                placeholder="Objetivo, alcance y resultados esperados"
-              />
-            </Field>
-            <Field label="Origen del financiamiento" error={errorDe('origen_financiamiento')} required>
-              <select value={form.origen_financiamiento} onChange={cambiar('origen_financiamiento')}>
-                {catalogos.origenes_financiamiento.map((s) => (
-                  <option key={s} value={s}>
-                    {label(s)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Monto financiado (MXN)" error={errorDe('monto_financiado')} required>
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                value={form.monto_financiado}
-                onChange={cambiar('monto_financiado')}
-                onBlur={tocar('monto_financiado')}
-                placeholder="0.00"
-              />
-            </Field>
-            <Field label="Fecha de inicio" error={errorDe('fecha_inicio')} required>
-              <input
-                type="date"
-                value={form.fecha_inicio}
-                onChange={cambiar('fecha_inicio')}
-                onBlur={tocar('fecha_inicio')}
-              />
-            </Field>
-            <Field label="Fecha de cierre" error={errorDe('fecha_fin')} hint="Opcional">
-              <input
-                type="date"
-                value={form.fecha_fin}
-                min={form.fecha_inicio || undefined}
-                onChange={cambiar('fecha_fin')}
-                onBlur={tocar('fecha_fin')}
-              />
-            </Field>
-            <Field
-              label="Profesor responsable"
-              error={errorDe('id_profesor_resp_sql')}
-              hint="ID en profesores (PostgreSQL)"
-              required
-            >
-              <input
-                type="number"
-                min={1}
-                value={form.id_profesor_resp_sql}
-                onChange={cambiar('id_profesor_resp_sql')}
-                onBlur={tocar('id_profesor_resp_sql')}
-              />
-            </Field>
-            <Field
-              label="Departamento"
-              error={errorDe('id_departamento_sql')}
-              hint="ID en departamentos (PostgreSQL)"
-              required
-            >
-              <input
-                type="number"
-                min={1}
-                value={form.id_departamento_sql}
-                onChange={cambiar('id_departamento_sql')}
-                onBlur={tocar('id_departamento_sql')}
-              />
-            </Field>
-          </form>
-
-          <aside className="schema-panel" aria-label="Reglas del esquema">
-            <div className="schema-panel-head">
-              <h4>Reglas del esquema</h4>
-              <span className="muted small tabular">
-                {reglasOk}/{reglas.length}
-              </span>
-            </div>
-            <div className="schema-progress" aria-hidden="true">
-              <span style={{ width: `${(reglasOk / reglas.length) * 100}%` }} />
-            </div>
-            <ul className="rule-list">
-              {reglas.map((r) => (
-                <li key={r.campo} className={r.ok ? 'ok' : 'fail'}>
-                  <span className="rule-icon" aria-label={r.ok ? 'Cumple' : 'No cumple'}>
-                    {r.ok ? <Check size={11} strokeWidth={3} /> : <X size={11} strokeWidth={3} />}
-                  </span>
-                  <div>
-                    <code>{r.campo}</code>
-                    <span className="rule-desc">{r.regla}</span>
-                  </div>
-                </li>
+        <form id="form-proyecto" className="form-grid" onSubmit={guardar} noValidate>
+          {errorModal && <RechazoMongo mensaje={errorModal} className="span-2" />}
+          <Field label="Código del proyecto" error={errorDe('codigo_proyecto')} required>
+            <input
+              value={form.codigo_proyecto}
+              onChange={cambiar('codigo_proyecto')}
+              onBlur={tocar('codigo_proyecto')}
+              maxLength={30}
+              placeholder="PROY-CUCEI-2026-2001"
+            />
+          </Field>
+          <Field label="Estatus" error={errorDe('estatus')} required>
+            <select value={form.estatus} onChange={cambiar('estatus')}>
+              {catalogos.estatus_proyecto.map((s) => (
+                <option key={s} value={s}>
+                  {label(s)}
+                </option>
               ))}
-            </ul>
-            <p className="muted small">
-              Se revisan aquí mientras escribes; el servidor y MongoDB las vuelven a aplicar al guardar.
-            </p>
-          </aside>
-        </div>
+            </select>
+          </Field>
+          <Field label="Título" error={errorDe('titulo_proyecto')} className="span-2" required>
+            <input
+              value={form.titulo_proyecto}
+              onChange={cambiar('titulo_proyecto')}
+              onBlur={tocar('titulo_proyecto')}
+              maxLength={255}
+              placeholder="Nombre completo del proyecto"
+            />
+          </Field>
+          <Field label="Resumen ejecutivo" className="span-2" hint="Opcional">
+            <textarea
+              rows={3}
+              value={form.resumen_ejecutivo}
+              onChange={cambiar('resumen_ejecutivo')}
+              placeholder="Objetivo, alcance y resultados esperados"
+            />
+          </Field>
+          <Field label="Origen del financiamiento" error={errorDe('origen_financiamiento')} required>
+            <select value={form.origen_financiamiento} onChange={cambiar('origen_financiamiento')}>
+              {catalogos.origenes_financiamiento.map((s) => (
+                <option key={s} value={s}>
+                  {label(s)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Monto financiado (MXN)" error={errorDe('monto_financiado')} required>
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              value={form.monto_financiado}
+              onChange={cambiar('monto_financiado')}
+              onBlur={tocar('monto_financiado')}
+              placeholder="0.00"
+            />
+          </Field>
+          <Field label="Fecha de inicio" error={errorDe('fecha_inicio')} required>
+            <input
+              type="date"
+              value={form.fecha_inicio}
+              onChange={cambiar('fecha_inicio')}
+              onBlur={tocar('fecha_inicio')}
+            />
+          </Field>
+          <Field label="Fecha de cierre" error={errorDe('fecha_fin')} hint="Opcional">
+            <input
+              type="date"
+              value={form.fecha_fin}
+              min={form.fecha_inicio || undefined}
+              onChange={cambiar('fecha_fin')}
+              onBlur={tocar('fecha_fin')}
+            />
+          </Field>
+          <Field
+            label="Profesor responsable"
+            error={errorDe('id_profesor_resp_sql')}
+            hint="ID en profesores (PostgreSQL)"
+            required
+          >
+            <input
+              type="number"
+              min={1}
+              value={form.id_profesor_resp_sql}
+              onChange={cambiar('id_profesor_resp_sql')}
+              onBlur={tocar('id_profesor_resp_sql')}
+            />
+          </Field>
+          <Field
+            label="Departamento"
+            error={errorDe('id_departamento_sql')}
+            hint="ID en departamentos (PostgreSQL)"
+            required
+          >
+            <input
+              type="number"
+              min={1}
+              value={form.id_departamento_sql}
+              onChange={cambiar('id_departamento_sql')}
+              onBlur={tocar('id_departamento_sql')}
+            />
+          </Field>
+        </form>
       </Modal>
 
       {/* --------------------------- Detalle --------------------------- */}
@@ -814,7 +771,7 @@ function ProyectosTab({ catalogos, onCambio }) {
 }
 
 // ----------------------------------------------------------------------------
-// Rechazo de MongoDB (error 121 de $jsonSchema u otros)
+// Rechazo de MongoDB al guardar (validación de la colección u otros)
 // ----------------------------------------------------------------------------
 function RechazoMongo({ mensaje, className = '' }) {
   const regla = extractRuleName(mensaje);
@@ -998,7 +955,13 @@ function MetricasTab({ kpis, loading, error, onRetry }) {
                 {kpis.produccion_cientifica_cuartil.map((c) => (
                   <tr key={`${c.indexacion}-${c.cuartil}`}>
                     <td className="cell-strong">{c.indexacion}</td>
-                    <td>{c.cuartil ? <span className="chip chip-mono">{c.cuartil}</span> : <span className="muted">—</span>}</td>
+                    <td>
+                      {c.cuartil ? (
+                        <span className="chip chip-mono">{c.cuartil}</span>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
                     <td className="num">{fmtNumber(c.total_articulos)}</td>
                     <td className="num">{fmtNumber(c.articulos_con_afiliacion_udg)}</td>
                     <td className="num">{c.factor_impacto_promedio ?? '—'}</td>
@@ -1012,231 +975,6 @@ function MetricasTab({ kpis, loading, error, onRetry }) {
           <SinDatos />
         )}
       </section>
-    </div>
-  );
-}
-
-// ============================================================================
-// Pestaña: Probar $jsonSchema directamente en el motor (sin filtro Pydantic)
-// ============================================================================
-const DOC_BASE = {
-  codigo_proyecto: 'PROY-DEMO-VALIDO',
-  titulo_proyecto: 'Documento base para pruebas del validador',
-  resumen_ejecutivo: null,
-  origen_financiamiento: 'CONAHCYT',
-  monto_financiado: 125000.5,
-  estatus: 'EN_REVISION',
-  fecha_inicio: '2026-02-01',
-  id_profesor_resp_sql: 1,
-  id_departamento_sql: 1,
-};
-
-const PRESETS = [
-  {
-    key: 'catalogos',
-    titulo: 'Fuera de catálogo',
-    doc: {
-      codigo_proyecto: 'PROY-INVALIDO-DEMO',
-      titulo_proyecto: 'Prueba de rechazo $jsonSchema en vivo',
-      origen_financiamiento: 'FUENTE_NO_REGISTRADA',
-      monto_financiado: -5000,
-      estatus: 'ESTADO_INEXISTENTE',
-    },
-  },
-  {
-    key: 'monto',
-    titulo: 'Monto negativo',
-    doc: { ...DOC_BASE, codigo_proyecto: 'PROY-DEMO-MONTO', monto_financiado: -1 },
-  },
-  {
-    key: 'requeridos',
-    titulo: 'Campos faltantes',
-    doc: { codigo_proyecto: 'PROY-DEMO-INCOMPLETO' },
-  },
-  {
-    key: 'tipos',
-    titulo: 'Tipos incorrectos',
-    doc: { ...DOC_BASE, codigo_proyecto: 'PROY-DEMO-TIPOS', monto_financiado: 'mucho', id_departamento_sql: 'uno' },
-  },
-];
-
-function ValidadorTab({ catalogos }) {
-  const [texto, setTexto] = useState(JSON.stringify(PRESETS[0].doc, null, 2));
-  const [preset, setPreset] = useState(PRESETS[0].key);
-  const [errorJson, setErrorJson] = useState('');
-  const [ejecutando, setEjecutando] = useState(false);
-  const [resultado, setResultado] = useState(null);
-
-  const elegir = (p) => {
-    setPreset(p.key);
-    setTexto(JSON.stringify(p.doc, null, 2));
-    setErrorJson('');
-    setResultado(null);
-  };
-
-  const ejecutar = async () => {
-    let doc;
-    try {
-      doc = JSON.parse(texto);
-      if (!doc || typeof doc !== 'object' || Array.isArray(doc)) throw new Error('El documento debe ser un objeto JSON.');
-    } catch (err) {
-      setErrorJson(`El JSON no es válido: ${err.message}`);
-      return;
-    }
-    setErrorJson('');
-    setEjecutando(true);
-    setResultado(null);
-    const inicio = performance.now();
-    try {
-      const data = await mongoApi.probarJsonSchema(doc);
-      setResultado({ ok: true, status: 200, ms: Math.round(performance.now() - inicio), mensaje: data.mensaje, data });
-    } catch (err) {
-      setResultado({
-        ok: false,
-        status: err.response?.status ?? 0,
-        ms: Math.round(performance.now() - inicio),
-        mensaje: getErrorMessage(err),
-      });
-    } finally {
-      setEjecutando(false);
-    }
-  };
-
-  const rechazado = resultado && !resultado.ok && resultado.status === 400;
-  const { principal, violaciones } = partirDetalle(resultado?.mensaje);
-  const regla = resultado && !resultado.ok ? extractRuleName(resultado.mensaje) : null;
-  const IconoResultado = resultado?.ok ? ShieldCheck : rechazado ? ShieldAlert : CircleAlert;
-
-  return (
-    <div className="lab-grid">
-      <section className="card">
-        <div className="card-header">
-          <div>
-            <h2>Validador del esquema</h2>
-            <p>
-              El documento va <strong>directo al motor de MongoDB</strong>, sin pasar por las validaciones del servidor.
-              Si lo acepta, la inserción de prueba se revierte sola.
-            </p>
-          </div>
-          <span className="card-caption">insertOne()</span>
-        </div>
-
-        <div className="step-label">
-          <b>1</b> Elige un caso
-        </div>
-        <div className="segmented segmented-block" role="group" aria-label="Casos de prueba">
-          {PRESETS.map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              className={preset === p.key ? 'active' : ''}
-              aria-pressed={preset === p.key}
-              onClick={() => elegir(p)}
-            >
-              {p.titulo}
-            </button>
-          ))}
-        </div>
-
-        <div className="step-label">
-          <b>2</b> Revisa o edita el documento
-        </div>
-        <Field label="Documento JSON" error={errorJson}>
-          <textarea
-            className="code-input"
-            rows={14}
-            spellCheck={false}
-            value={texto}
-            onChange={(e) => {
-              setTexto(e.target.value);
-              setPreset(null);
-            }}
-          />
-        </Field>
-
-        <div className="row-end">
-          <button className="btn btn-primary" onClick={ejecutar} disabled={ejecutando}>
-            {ejecutando ? <Spinner small /> : <Play size={15} strokeWidth={2} />} Probar inserción
-          </button>
-        </div>
-
-        {resultado && (
-          <div className={`result ${resultado.ok ? 'result-ok' : 'result-fail'}`} aria-live="polite">
-            <div className="result-head">
-              <IconoResultado size={18} strokeWidth={1.9} />
-              <strong>
-                {resultado.ok ? 'El esquema aceptó el documento' : rechazado ? 'El esquema rechazó el documento' : 'La petición falló'}
-              </strong>
-              <span className="result-status">HTTP {resultado.status || '—'}</span>
-              <span className="result-time">{resultado.ms} ms</span>
-            </div>
-            {regla && <code className="rule-tag">{regla}</code>}
-            <p className="result-msg">{principal || resultado.mensaje}</p>
-            {violaciones.length > 0 && (
-              <ul className="violations">
-                {violaciones.map((v) => (
-                  <li key={v}>{v}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </section>
-
-      <aside className="lab-side">
-        <section className="card">
-          <div className="card-header">
-            <div>
-              <h3>Esquema de referencia</h3>
-              <p>Lo que exige la colección proyectos_investigacion.</p>
-            </div>
-          </div>
-          <ul className="schema-ref">
-            <li>
-              <code>codigo_proyecto</code> texto, máx. 30, único
-            </li>
-            <li>
-              <code>titulo_proyecto</code> texto, máx. 255
-            </li>
-            <li>
-              <code>resumen_ejecutivo</code> texto o null
-            </li>
-            <li>
-              <code>origen_financiamiento</code> uno de:
-              <div className="chip-row">
-                {catalogos.origenes_financiamiento.map((o) => (
-                  <span key={o} className="chip chip-mono">
-                    {o}
-                  </span>
-                ))}
-              </div>
-            </li>
-            <li>
-              <code>monto_financiado</code> número ≥ 0
-            </li>
-            <li>
-              <code>estatus</code> uno de:
-              <div className="chip-row">
-                {catalogos.estatus_proyecto.map((o) => (
-                  <span key={o} className="chip chip-mono">
-                    {o}
-                  </span>
-                ))}
-              </div>
-            </li>
-            <li>
-              <code>fecha_inicio</code> fecha · <code>fecha_fin</code> fecha o null
-            </li>
-            <li>
-              <code>id_profesor_resp_sql</code> y <code>id_departamento_sql</code> enteros ≥ 1
-            </li>
-          </ul>
-          <p className="muted small schema-note">
-            JSON no tiene tipo fecha: un texto como <code>"2026-02-01"</code> en <code>fecha_inicio</code> llega como
-            cadena y el motor también lo rechaza.
-          </p>
-        </section>
-      </aside>
     </div>
   );
 }

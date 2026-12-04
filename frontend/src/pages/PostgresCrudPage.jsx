@@ -1,36 +1,17 @@
 // ============================================================================
 // SISTEMA DE INFORMACIÓN ACADÉMICA (SIA) - CUCEI / UDG
-// CRUD PostgreSQL (Módulos 4 y 5) + Panel de prueba en vivo de Triggers
+// CRUD PostgreSQL (Módulos 4 y 5): estudiantes, inscripciones y becas
 // Archivo: frontend/src/pages/PostgresCrudPage.jsx
 // ============================================================================
 // Backend: backend/app/routers/sql_crud.router.py  (prefijo /api/sql)
 //   - estudiantes              -> tabla + modal alta/edición + baja
 //   - inscripciones_materias   -> tabla + modal alta/edición + baja
-//   - trg_validar_inscripcion_grupo (RAISE EXCEPTION P0001 -> HTTP 400)
+//   - becas_asignadas          -> tabla + modal de asignación + baja
+//   Los rechazos de la base de datos (RAISE EXCEPTION) se muestran en el formulario.
 // ============================================================================
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import {
-  ArrowRight,
-  Award,
-  BookOpen,
-  CircleAlert,
-  CircleSlash,
-  FilterX,
-  History,
-  Pencil,
-  Play,
-  Plus,
-  SearchX,
-  ShieldAlert,
-  ShieldCheck,
-  Trash2,
-  Undo2,
-  Users,
-  UsersRound,
-  UserX,
-  Zap,
-} from 'lucide-react';
+import { Award, BookOpen, FilterX, Pencil, Plus, SearchX, ShieldAlert, Trash2, Users } from 'lucide-react';
 import { extractRuleName, getErrorMessage, sqlApi, stripRulePrefix } from '../services/api.js';
 import { MODULO_ESCOLAR, vistaActiva } from '../components/modulos.js';
 import {
@@ -58,36 +39,6 @@ import {
 const ESTATUS_ESCOLAR = ['activo', 'baja_temporal', 'baja_definitiva', 'egresado'];
 const ESTATUS_INSCRIPCION = ['inscrito', 'baja_voluntaria', 'acreditado', 'no_acreditado'];
 
-const TRIGGERS = [
-  {
-    nombre: 'trg_validar_inscripcion_grupo',
-    tabla: 'inscripciones_materias',
-    evento: 'BEFORE INSERT',
-    sqlstate: 'P0001',
-    descripcion:
-      'Rechaza la inscripción si el alumno no está activo, si el alumno o el grupo no existen, o si el grupo ya alcanzó su cupo.',
-    endpoint: 'POST /api/sql/inscripciones',
-  },
-  {
-    nombre: 'trg_validar_otorgamiento_beca',
-    tabla: 'becas_asignadas',
-    evento: 'BEFORE INSERT OR UPDATE',
-    sqlstate: 'P0002',
-    descripcion:
-      'Solo alumnos activos reciben becas vigentes; la Beca de Excelencia Académica exige promedio de 8.50 o más.',
-    endpoint: 'POST /api/sql/becas',
-  },
-  {
-    nombre: 'trg_bloquear_calificacion_acta_cerrada',
-    tabla: 'calificaciones_evaluacion',
-    evento: 'BEFORE INSERT OR UPDATE OR DELETE',
-    sqlstate: 'P0003',
-    descripcion: 'Impide altas, cambios o bajas de calificaciones cuando el acta del grupo ya está cerrada.',
-    endpoint: null,
-    sqlDemo: `UPDATE calificaciones_evaluacion SET calificacion = 10.00 WHERE id_grupo = 1;`,
-  },
-];
-
 const TABS = MODULO_ESCOLAR.apartados;
 
 // ============================================================================
@@ -98,8 +49,11 @@ export default function PostgresCrudPage() {
   const tab = vistaActiva(MODULO_ESCOLAR, params.get('vista'));
   const setTab = useCallback((vista) => setParams({ vista }), [setParams]);
   const [health, setHealth] = useState({ state: 'loading' });
-  const [filtroInscripciones, setFiltroInscripciones] = useState({ id_estudiante: '', id_grupo: '', estatus: '' });
-  const [bitacora, setBitacora] = useState([]);
+  const [filtroInscripciones, setFiltroInscripciones] = useState({
+    id_estudiante: '',
+    id_grupo: '',
+    estatus: '',
+  });
 
   const cargarHealth = useCallback(async () => {
     setHealth({ state: 'loading' });
@@ -115,25 +69,21 @@ export default function PostgresCrudPage() {
     cargarHealth();
   }, [cargarHealth]);
 
-  const registrarIntento = useCallback((entrada) => {
-    setBitacora((b) => [{ id: Date.now() + Math.random(), hora: new Date(), ...entrada }, ...b].slice(0, 30));
-  }, []);
-
   const verInscripcionesDe = (idEstudiante) => {
-    setFiltroInscripciones({ id_estudiante: String(idEstudiante), id_grupo: '', estatus: '' });
+    setFiltroInscripciones({
+      id_estudiante: String(idEstudiante),
+      id_grupo: '',
+      estatus: '',
+    });
     setTab('inscripciones');
   };
-
-  const rechazos = bitacora.filter((b) => b.rechazado).length;
 
   return (
     <div className="page">
       <header className="page-header">
         <div>
           <h1>Control escolar</h1>
-          <p>
-            Padrón de estudiantes, inscripciones a materias y becas.
-          </p>
+          <p>Padrón de estudiantes, inscripciones a materias y becas.</p>
         </div>
         <div className="header-side">
           {health.state === 'loading' && <StatusDot state="idle" label="Verificando conexión" />}
@@ -156,32 +106,15 @@ export default function PostgresCrudPage() {
           >
             <Icono size={16} strokeWidth={1.8} aria-hidden="true" />
             {titulo}
-            {key === 'triggers' && rechazos > 0 && (
-              <span className="tab-count" title={`${rechazos} intentos rechazados`}>
-                {rechazos}
-              </span>
-            )}
           </button>
         ))}
       </nav>
 
       {tab === 'estudiantes' && <EstudiantesTab onVerInscripciones={verInscripcionesDe} />}
       {tab === 'inscripciones' && (
-        <InscripcionesTab
-          filtros={filtroInscripciones}
-          setFiltros={setFiltroInscripciones}
-          onIntento={registrarIntento}
-          onIrATriggers={() => setTab('triggers')}
-        />
+        <InscripcionesTab filtros={filtroInscripciones} setFiltros={setFiltroInscripciones} />
       )}
-      {tab === 'triggers' && (
-        <TriggerLab
-          triggersPresentes={health.triggers_presentes}
-          bitacora={bitacora}
-          onIntento={registrarIntento}
-          limpiarBitacora={() => setBitacora([])}
-        />
-      )}
+      {tab === 'becas' && <BecasTab />}
     </div>
   );
 }
@@ -209,7 +142,8 @@ function validarEstudiante(f) {
   else if (f.apellido.trim().length > 120) e.apellido = 'Máximo 120 caracteres.';
   for (const campo of ['id_usuario', 'id_programa', 'id_cohorte']) {
     const n = Number(f[campo]);
-    if (!Number.isInteger(n) || n < 1) e[campo] = 'Debe ser un número entero mayor que 0.';
+    if (!Number.isInteger(n) || n < 1)
+      e[campo] = campo === 'id_cohorte' ? 'Elige el calendario de ingreso.' : 'Debe ser un número entero mayor que 0.';
   }
   return e;
 }
@@ -241,6 +175,15 @@ function EstudiantesTab({ onVerInscripciones }) {
   const [errores, setErrores] = useState({});
   const [errorModal, setErrorModal] = useState('');
   const [guardando, setGuardando] = useState(false);
+  const [cohortes, setCohortes] = useState([]);
+
+  // Catálogo de calendarios de ingreso (2026-B, 2026-A, ...) para el selector
+  useEffect(() => {
+    sqlApi
+      .listCohortes()
+      .then(setCohortes)
+      .catch(() => setCohortes([]));
+  }, []);
 
   const [aEliminar, setAEliminar] = useState(null);
   const [eliminando, setEliminando] = useState(false);
@@ -378,8 +321,8 @@ function EstudiantesTab({ onVerInscripciones }) {
               <th>Matrícula</th>
               <th>Estudiante</th>
               <th>Estatus</th>
-              <th className="num">Programa</th>
-              <th className="num hide-md">Cohorte</th>
+              <th className="num hide-md">Programa</th>
+              <th>Ingreso</th>
               <th className="num hide-md">Usuario</th>
               <th className="actions">
                 <span className="sr-only">Acciones</span>
@@ -419,8 +362,8 @@ function EstudiantesTab({ onVerInscripciones }) {
                   <td>
                     <Badge value={r.estatus_escolar} />
                   </td>
-                  <td className="num mono">{r.id_programa}</td>
-                  <td className="num mono hide-md">{r.id_cohorte}</td>
+                  <td className="num mono hide-md">{r.id_programa}</td>
+                  <td className="mono">{r.nombre_cohorte || '—'}</td>
                   <td className="num mono hide-md">{r.id_usuario}</td>
                   <td className="actions">
                     <div className="row-actions">
@@ -493,10 +436,22 @@ function EstudiantesTab({ onVerInscripciones }) {
           <Field label="Programa académico" error={errores.id_programa} hint="ID en programas_academicos" required>
             <input type="number" min={1} value={form.id_programa} onChange={cambiar('id_programa')} />
           </Field>
-          <Field label="Cohorte" error={errores.id_cohorte} hint="ID en cohortes" required>
-            <input type="number" min={1} value={form.id_cohorte} onChange={cambiar('id_cohorte')} />
+          <Field label="Calendario de ingreso" error={errores.id_cohorte} hint="A = enero, B = agosto" required>
+            <select value={form.id_cohorte} onChange={cambiar('id_cohorte')}>
+              <option value="">Elige un calendario</option>
+              {cohortes.map((c) => (
+                <option key={c.id_cohorte} value={String(c.id_cohorte)}>
+                  {c.nombre_cohorte}
+                </option>
+              ))}
+            </select>
           </Field>
-          <Field label="Cuenta de usuario" error={errores.id_usuario} hint="ID en usuarios; no puede repetirse" required>
+          <Field
+            label="Cuenta de usuario"
+            error={errores.id_usuario}
+            hint="ID en usuarios; no puede repetirse"
+            required
+          >
             <input type="number" min={1} value={form.id_usuario} onChange={cambiar('id_usuario')} />
           </Field>
         </form>
@@ -525,9 +480,14 @@ function EstudiantesTab({ onVerInscripciones }) {
 // ============================================================================
 // Pestaña: Inscripciones (PK compuesta id_estudiante + id_grupo)
 // ============================================================================
-const INSCRIPCION_VACIA = { id_estudiante: '', id_grupo: '', fecha_inscripcion: '', estatus: 'inscrito' };
+const INSCRIPCION_VACIA = {
+  id_estudiante: '',
+  id_grupo: '',
+  fecha_inscripcion: '',
+  estatus: 'inscrito',
+};
 
-function InscripcionesTab({ filtros, setFiltros, onIntento, onIrATriggers }) {
+function InscripcionesTab({ filtros, setFiltros }) {
   const toast = useToast();
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
@@ -575,7 +535,11 @@ function InscripcionesTab({ filtros, setFiltros, onIntento, onIrATriggers }) {
   const cambiarFiltro = (campo) => (e) => setFiltros((f) => ({ ...f, [campo]: e.target.value }));
 
   const abrirCrear = () => {
-    setForm({ ...INSCRIPCION_VACIA, id_estudiante: filtros.id_estudiante, id_grupo: filtros.id_grupo });
+    setForm({
+      ...INSCRIPCION_VACIA,
+      id_estudiante: filtros.id_estudiante,
+      id_grupo: filtros.id_grupo,
+    });
     setErrores({});
     setErrorModal('');
     setModal({ modo: 'crear' });
@@ -622,23 +586,11 @@ function InscripcionesTab({ filtros, setFiltros, onIntento, onIrATriggers }) {
           estatus: form.estatus,
           ...(form.fecha_inscripcion ? { fecha_inscripcion: form.fecha_inscripcion } : {}),
         };
-        try {
-          const creada = await sqlApi.createInscripcion(payload);
-          onIntento({ origen: 'Alta manual', payload, status: 201, mensaje: 'El trigger aceptó la inscripción.' });
-          toast.success(
-            `El alumno ${creada.id_estudiante} quedó inscrito en el grupo ${creada.id_grupo}.`,
-            'Inscripción registrada',
-          );
-        } catch (err) {
-          onIntento({
-            origen: 'Alta manual',
-            payload,
-            status: err.response?.status ?? 0,
-            mensaje: getErrorMessage(err),
-            rechazado: err.response?.status === 400,
-          });
-          throw err;
-        }
+        const creada = await sqlApi.createInscripcion(payload);
+        toast.success(
+          `El alumno ${creada.id_estudiante} quedó inscrito en el grupo ${creada.id_grupo}.`,
+          'Inscripción registrada',
+        );
       } else {
         const original = modal.original;
         const cambios = {};
@@ -680,16 +632,9 @@ function InscripcionesTab({ filtros, setFiltros, onIntento, onIrATriggers }) {
 
   return (
     <section className="card">
-      <Alert
-        tone="info"
-        action={
-          <button className="link-btn" onClick={onIrATriggers}>
-            Probar reglas <ArrowRight size={14} strokeWidth={2} />
-          </button>
-        }
-      >
-        Cada alta la revisa <code>trg_validar_inscripcion_grupo</code>. Si el alumno no está activo o el grupo ya no
-        tiene cupo, la base de datos rechaza el movimiento y aquí verás el motivo.
+      <Alert tone="info">
+        Solo se pueden inscribir alumnos activos en grupos con cupo disponible. Si no se cumple, verás el motivo del
+        rechazo al guardar.
       </Alert>
 
       <div className="toolbar">
@@ -808,7 +753,11 @@ function InscripcionesTab({ filtros, setFiltros, onIntento, onIrATriggers }) {
       <Modal
         open={Boolean(modal)}
         onClose={() => !guardando && setModal(null)}
-        title={modal?.modo === 'crear' ? 'Nueva inscripción' : `Alumno ${modal?.original?.id_estudiante} en grupo ${modal?.original?.id_grupo}`}
+        title={
+          modal?.modo === 'crear'
+            ? 'Nueva inscripción'
+            : `Alumno ${modal?.original?.id_estudiante} en grupo ${modal?.original?.id_grupo}`
+        }
         subtitle={modal?.modo === 'crear' ? 'Inscripción a materia' : 'Editar inscripción'}
         footer={
           <>
@@ -888,515 +837,315 @@ function InscripcionesTab({ filtros, setFiltros, onIntento, onIrATriggers }) {
 }
 
 // ============================================================================
-// Laboratorio de Triggers: pruebas en vivo contra PostgreSQL
+// Pestaña: Becas (asignar, consultar y eliminar becas de los alumnos)
+// La base de datos solo permite becas a alumnos activos y la Beca de
+// Excelencia Académica exige promedio de 8.50 o más.
 // ============================================================================
-const ESCENARIOS = [
-  {
-    key: 'no_activo',
-    tipo: 'inscripcion',
-    titulo: 'Inscripción: alumno no activo',
-    detalle: 'Toma a un egresado o dado de baja e intenta inscribirlo.',
-    esperado: 'Trigger 1 (P0001): estatus distinto de activo',
-    icon: UserX,
-    tone: 'butter',
-  },
-  {
-    key: 'grupo_inexistente',
-    tipo: 'inscripcion',
-    titulo: 'Inscripción: grupo inexistente',
-    detalle: 'Inscribe a un alumno activo en el grupo 999999.',
-    esperado: 'Trigger 1 (P0001): el grupo no existe',
-    icon: CircleSlash,
-    tone: 'sky',
-  },
-  {
-    key: 'alumno_inexistente',
-    tipo: 'inscripcion',
-    titulo: 'Inscripción: alumno inexistente',
-    detalle: 'Usa un ID de estudiante que no está en el padrón.',
-    esperado: 'Trigger 1 (P0001): el alumno no existe',
-    icon: SearchX,
-    tone: 'lilac',
-  },
-  {
-    key: 'sobrecupo',
-    tipo: 'inscripcion',
-    titulo: 'Inscripción: grupo lleno',
-    detalle: 'Elige un grupo sin lugares e inscribe a otro alumno activo.',
-    esperado: 'Trigger 1 (P0001): cupo máximo alcanzado',
-    icon: UsersRound,
-    tone: 'peach',
-  },
-  {
-    key: 'beca_promedio_bajo',
-    tipo: 'beca',
-    titulo: 'Beca Excelencia (< 8.50)',
-    detalle: 'Solicita Beca de Excelencia para un alumno activo con promedio menor a 8.50.',
-    esperado: 'Trigger 2 (P0002): promedio mínimo de 8.50',
-    icon: Award,
-    tone: 'peach',
-  },
-  {
-    key: 'beca_no_activo',
-    tipo: 'beca',
-    titulo: 'Beca a alumno inactivo',
-    detalle: 'Intenta otorgar una beca vigente a un alumno en baja o egresado.',
-    esperado: 'Trigger 2 (P0002): requiere estatus activo',
-    icon: ShieldAlert,
-    tone: 'butter',
-  },
+const TIPOS_BECA = [
+  'Beca Alimentaria',
+  'Beca Cultural',
+  'Beca de Excelencia Académica',
+  'Beca de Inclusión Educativa',
+  'Beca de Manutención',
+  'Beca de Movilidad Estudiantil',
+  'Beca de Posgrado',
+  'Beca de Transporte',
+  'Beca Deportiva',
 ];
+const BECA_VACIA = {
+  id_estudiante: '',
+  nombre_beca: TIPOS_BECA[0],
+  porcentaje: '100',
+  fecha_inicio: '',
+  fecha_fin: '',
+};
 
-async function buscarEstudiante(estatusLista) {
-  for (const estatus of estatusLista) {
-    const lista = await sqlApi.listEstudiantes({ estatus_escolar: estatus, limit: 1 });
-    if (lista.length) return lista[0];
-  }
-  return null;
+function validarBeca(f) {
+  const e = {};
+  const id = Number(f.id_estudiante);
+  if (!Number.isInteger(id) || id < 1) e.id_estudiante = 'Debe ser un número entero mayor que 0.';
+  const pct = Number(f.porcentaje);
+  if (!Number.isInteger(pct) || pct < 1 || pct > 100) e.porcentaje = 'Entre 1 y 100.';
+  if (!f.fecha_inicio) e.fecha_inicio = 'Elige la fecha de inicio.';
+  if (f.fecha_fin && f.fecha_inicio && f.fecha_fin < f.fecha_inicio) e.fecha_fin = 'Debe ser posterior al inicio.';
+  return e;
 }
 
-function TriggerLab({ triggersPresentes, bitacora, onIntento, limpiarBitacora }) {
+function BecasTab() {
   const toast = useToast();
-  const [escenario, setEscenario] = useState(null);
-  const [tipoPrueba, setTipoPrueba] = useState('inscripcion');
-  const [prueba, setPrueba] = useState({ id_estudiante: '', id_grupo: '1', estatus: 'inscrito' });
-  const [pruebaBeca, setPruebaBeca] = useState({
-    id_estudiante: '',
-    nombre_beca: 'Beca de Excelencia Académica',
-    porcentaje: '100',
-    fecha_inicio: toDateInput(new Date()),
-  });
-  const [nota, setNota] = useState('');
-  const [preparando, setPreparando] = useState(false);
-  const [ejecutando, setEjecutando] = useState(false);
-  const [resultado, setResultado] = useState(null);
-  const [revirtiendo, setRevirtiendo] = useState(false);
+  const [idEstudiante, setIdEstudiante] = useState('');
+  const [tipo, setTipo] = useState('');
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [abierto, setAbierto] = useState(false);
+  const [form, setForm] = useState(BECA_VACIA);
+  const [errores, setErrores] = useState({});
+  const [errorModal, setErrorModal] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const [aEliminar, setAEliminar] = useState(null);
+  const [eliminando, setEliminando] = useState(false);
 
-  const prepararEscenario = async (esc) => {
-    setEscenario(esc.key);
-    setTipoPrueba(esc.tipo || 'inscripcion');
-    setResultado(null);
-    setNota('');
-    setPreparando(true);
+  const idBuscado = useDebounced(idEstudiante);
+
+  const cargar = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
-      if (esc.tipo === 'beca') {
-        const candidatos = await sqlApi.candidatosBecaTrigger();
-        if (esc.key === 'beca_promedio_bajo') {
-          const alumno = candidatos?.activo_promedio_bajo;
-          if (!alumno) {
-            setNota('No se encontró un alumno activo con promedio < 8.50. Escribe manualmente un ID de estudiante.');
-            setPruebaBeca((p) => ({ ...p, id_estudiante: '', nombre_beca: 'Beca de Excelencia Académica' }));
-          } else {
-            setNota(
-              `Se eligió a ${alumno.nombre} ${alumno.apellido} (ID ${alumno.id_estudiante}), alumno activo con promedio ${Number(
-                alumno.promedio,
-              ).toFixed(2)} (< 8.50).`,
-            );
-            setPruebaBeca((p) => ({
-              ...p,
-              id_estudiante: String(alumno.id_estudiante),
-              nombre_beca: 'Beca de Excelencia Académica',
-              porcentaje: '100',
-            }));
-          }
-        } else {
-          const alumno = candidatos?.no_activo || (await buscarEstudiante(['egresado', 'baja_definitiva', 'baja_temporal']));
-          if (!alumno) {
-            setNota('No hay alumnos con estatus distinto de activo.');
-            setPruebaBeca((p) => ({ ...p, id_estudiante: '' }));
-          } else {
-            setNota(
-              `Se eligió a ${alumno.nombre} ${alumno.apellido} (ID ${alumno.id_estudiante}), con estatus ${label(
-                alumno.estatus_escolar,
-              ).toLowerCase()}.`,
-            );
-            setPruebaBeca((p) => ({
-              ...p,
-              id_estudiante: String(alumno.id_estudiante),
-              nombre_beca: 'Beca de Manutención',
-              porcentaje: '50',
-            }));
-          }
-        }
-      } else if (esc.key === 'no_activo') {
-        const alumno = await buscarEstudiante(['egresado', 'baja_definitiva', 'baja_temporal']);
-        if (!alumno) {
-          setNota('No hay alumnos con estatus distinto de activo. Cambia el estatus de uno en la pestaña Estudiantes.');
-          setPrueba((p) => ({ ...p, id_estudiante: '' }));
-        } else {
-          setNota(
-            `Se eligió a ${alumno.nombre} ${alumno.apellido} (ID ${alumno.id_estudiante}), con estatus ${label(
-              alumno.estatus_escolar,
-            ).toLowerCase()}.`,
-          );
-          setPrueba((p) => ({ ...p, id_estudiante: String(alumno.id_estudiante), id_grupo: p.id_grupo || '1' }));
-        }
-      } else if (esc.key === 'grupo_inexistente' || esc.key === 'sobrecupo') {
-        const alumno = await buscarEstudiante(['activo']);
-        setPrueba((p) => ({
-          ...p,
-          id_estudiante: alumno ? String(alumno.id_estudiante) : '',
-          id_grupo: esc.key === 'grupo_inexistente' ? '999999' : p.id_grupo === '999999' ? '1' : p.id_grupo,
-        }));
-        setNota(
-          alumno
-            ? `Se eligió a ${alumno.nombre} ${alumno.apellido} (ID ${alumno.id_estudiante}), alumno activo.${
-                esc.key === 'sobrecupo' ? ' Escribe el ID de un grupo que ya esté lleno.' : ''
-              }`
-            : 'No se encontró ningún alumno activo.',
-        );
-      } else if (esc.key === 'alumno_inexistente') {
-        setPrueba((p) => ({ ...p, id_estudiante: '999999', id_grupo: p.id_grupo === '999999' ? '1' : p.id_grupo || '1' }));
-        setNota('Se usará el ID 999999, que no existe en el padrón.');
-      }
+      setRows(
+        await sqlApi.listBecas({
+          id_estudiante: idBuscado,
+          nombre_beca: tipo,
+          skip: page * pageSize,
+          limit: pageSize,
+        }),
+      );
     } catch (err) {
-      setNota(getErrorMessage(err));
+      setError(getErrorMessage(err));
     } finally {
-      setPreparando(false);
+      setLoading(false);
+    }
+  }, [idBuscado, tipo, page, pageSize]);
+
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
+
+  useEffect(() => setPage(0), [idBuscado, tipo, pageSize]);
+
+  const cambiar = (campo) => (e) => {
+    setForm((f) => ({ ...f, [campo]: e.target.value }));
+    setErrores((er) => ({ ...er, [campo]: undefined }));
+  };
+
+  const abrir = () => {
+    setForm({
+      ...BECA_VACIA,
+      fecha_inicio: new Date().toISOString().slice(0, 10),
+    });
+    setErrores({});
+    setErrorModal('');
+    setAbierto(true);
+  };
+
+  const guardar = async (e) => {
+    e.preventDefault();
+    const v = validarBeca(form);
+    setErrores(v);
+    if (Object.keys(v).length) return;
+    setGuardando(true);
+    setErrorModal('');
+    try {
+      const creada = await sqlApi.createBeca({
+        id_estudiante: Number(form.id_estudiante),
+        nombre_beca: form.nombre_beca,
+        porcentaje: Number(form.porcentaje),
+        fecha_inicio: form.fecha_inicio,
+        fecha_fin: form.fecha_fin || null,
+      });
+      toast.success(`${creada.nombre_beca} asignada al alumno ${creada.id_estudiante}.`, 'Beca asignada');
+      setAbierto(false);
+      cargar();
+    } catch (err) {
+      setErrorModal(getErrorMessage(err));
+    } finally {
+      setGuardando(false);
     }
   };
 
-  const ejecutar = async () => {
-    const origen = ESCENARIOS.find((e) => e.key === escenario)?.titulo || (tipoPrueba === 'beca' ? 'Prueba beca' : 'Prueba manual');
-    setEjecutando(true);
-    setResultado(null);
-    const inicio = performance.now();
-
-    if (tipoPrueba === 'beca') {
-      const idE = Number(pruebaBeca.id_estudiante);
-      const pct = Number(pruebaBeca.porcentaje);
-      if (!Number.isInteger(idE) || idE < 1 || !Number.isInteger(pct) || pct < 1 || pct > 100) {
-        setEjecutando(false);
-        toast.error('El ID de estudiante debe ser >= 1 y el porcentaje entre 1 y 100.', 'Revisa los datos');
-        return;
-      }
-      const payload = {
-        id_estudiante: idE,
-        nombre_beca: pruebaBeca.nombre_beca.trim() || 'Beca de Excelencia Académica',
-        porcentaje: pct,
-        fecha_inicio: pruebaBeca.fecha_inicio || toDateInput(new Date()),
-        fecha_fin: null,
-      };
-      try {
-        const data = await sqlApi.createBeca(payload);
-        const ms = Math.round(performance.now() - inicio);
-        const r = {
-          ok: true,
-          tipo: 'beca',
-          status: 201,
-          ms,
-          payload,
-          data,
-          mensaje: 'El trigger permitió el INSERT y la beca se guardó.',
-        };
-        setResultado(r);
-        onIntento({ origen, payload, status: 201, mensaje: r.mensaje, ms });
-      } catch (err) {
-        const ms = Math.round(performance.now() - inicio);
-        const status = err.response?.status ?? 0;
-        const mensaje = getErrorMessage(err);
-        setResultado({ ok: false, tipo: 'beca', status, ms, payload, mensaje, regla: extractRuleName(mensaje) });
-        onIntento({ origen, payload, status, mensaje, ms, rechazado: status === 400 });
-      } finally {
-        setEjecutando(false);
-      }
-      return;
-    }
-
-    const idE = Number(prueba.id_estudiante);
-    const idG = Number(prueba.id_grupo);
-    if (!Number.isInteger(idE) || idE < 1 || !Number.isInteger(idG) || idG < 1) {
-      setEjecutando(false);
-      toast.error('El ID de estudiante y el ID de grupo deben ser enteros mayores que 0.', 'Revisa los datos');
-      return;
-    }
-    const payload = { id_estudiante: idE, id_grupo: idG, estatus: prueba.estatus };
+  const eliminar = async () => {
+    setEliminando(true);
     try {
-      const data = await sqlApi.createInscripcion(payload);
-      const ms = Math.round(performance.now() - inicio);
-      const r = {
-        ok: true,
-        tipo: 'inscripcion',
-        status: 201,
-        ms,
-        payload,
-        data,
-        mensaje: 'El trigger permitió el INSERT y la inscripción se guardó.',
-      };
-      setResultado(r);
-      onIntento({ origen, payload, status: 201, mensaje: r.mensaje, ms });
+      const res = await sqlApi.deleteBeca(aEliminar.id_beca);
+      toast.success(res.mensaje || 'La beca se eliminó.', 'Beca eliminada');
+      setAEliminar(null);
+      cargar();
     } catch (err) {
-      const ms = Math.round(performance.now() - inicio);
-      const status = err.response?.status ?? 0;
-      const mensaje = getErrorMessage(err);
-      setResultado({ ok: false, tipo: 'inscripcion', status, ms, payload, mensaje, regla: extractRuleName(mensaje) });
-      onIntento({ origen, payload, status, mensaje, ms, rechazado: status === 400 });
+      toast.error(getErrorMessage(err), 'No se pudo eliminar');
     } finally {
-      setEjecutando(false);
+      setEliminando(false);
     }
   };
 
-  const revertir = async () => {
-    if (!resultado?.data) return;
-    setRevirtiendo(true);
-    try {
-      if (resultado.tipo === 'beca') {
-        await sqlApi.deleteBeca(resultado.data.id_beca);
-        toast.success('La beca de prueba se eliminó.', 'Prueba revertida');
-      } else {
-        await sqlApi.deleteInscripcion(resultado.data.id_estudiante, resultado.data.id_grupo);
-        toast.success('La inscripción de prueba se eliminó.', 'Prueba revertida');
-      }
-      setResultado((r) => ({ ...r, revertida: true }));
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-    } finally {
-      setRevirtiendo(false);
-    }
-  };
-
-  const presentes = Array.isArray(triggersPresentes) ? triggersPresentes : null;
-  const rechazadoPorTrigger = resultado && !resultado.ok && resultado.status === 400;
-  const IconoResultado = resultado?.ok ? ShieldCheck : rechazadoPorTrigger ? ShieldAlert : CircleAlert;
+  const hayFiltros = Boolean(idEstudiante || tipo);
 
   return (
-    <div className="lab-grid">
-      <section className="card">
-        <div className="card-header">
-          <div>
-            <h2>Prueba en vivo (Triggers 1 y 2)</h2>
-            <p>
-              Envía un <code>INSERT</code> real a <code>{tipoPrueba === 'beca' ? 'becas_asignadas' : 'inscripciones_materias'}</code> y observa si PostgreSQL lo acepta o lo detiene con <code>RAISE EXCEPTION</code>.
-            </p>
-          </div>
-          <span className="card-caption">
-            {tipoPrueba === 'beca' ? 'trg_validar_otorgamiento_beca' : 'trg_validar_inscripcion_grupo'}
-          </span>
-        </div>
+    <section className="card">
+      <Alert tone="info">
+        Solo los alumnos activos pueden recibir una beca vigente. La Beca de Excelencia Académica requiere promedio de
+        8.50 o más.
+      </Alert>
 
-        <div className="step-label">
-          <b>1</b> Elige un escenario
-        </div>
-        <div className="scenario-grid">
-          {ESCENARIOS.map(({ key, tipo, titulo, detalle, esperado, icon: Icono, tone }) => (
-            <button
-              key={key}
-              type="button"
-              className={`scenario ${escenario === key ? 'active' : ''}`}
-              onClick={() => prepararEscenario({ key, tipo })}
-              disabled={preparando || ejecutando}
-              aria-pressed={escenario === key}
-            >
-              <span className={`tile-icon tone-${tone}`}>
-                <Icono size={16} strokeWidth={1.8} />
-              </span>
-              <strong>{titulo}</strong>
-              <span>{detalle}</span>
-              <strong>{esperado}</strong>
-            </button>
+      <div className="toolbar">
+        <input
+          type="number"
+          min={1}
+          placeholder="ID de estudiante"
+          value={idEstudiante}
+          onChange={(e) => setIdEstudiante(e.target.value)}
+          aria-label="Filtrar por ID de estudiante"
+        />
+        <select value={tipo} onChange={(e) => setTipo(e.target.value)} aria-label="Filtrar por tipo de beca">
+          <option value="">Todas las becas</option>
+          {TIPOS_BECA.map((b) => (
+            <option key={b} value={b}>
+              {b}
+            </option>
           ))}
-        </div>
+        </select>
+        <div className="toolbar-spacer" />
+        {hayFiltros && (
+          <IconButton
+            icon={FilterX}
+            label="Quitar filtros"
+            onClick={() => {
+              setIdEstudiante('');
+              setTipo('');
+            }}
+          />
+        )}
+        <RefreshButton onClick={cargar} loading={loading} />
+        <button className="btn btn-primary" onClick={abrir}>
+          <Plus size={16} strokeWidth={2} /> Asignar beca
+        </button>
+      </div>
 
-        {(nota || preparando) && (
-          <Alert tone="info">
-            {preparando ? (
-              <>
-                <Spinner small /> Buscando datos para el escenario…
-              </>
+      <ErrorBanner message={error} onRetry={cargar} />
+
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Beca</th>
+              <th className="num">Estudiante</th>
+              <th className="num">Porcentaje</th>
+              <th className="hide-md">Inicio</th>
+              <th className="hide-md">Fin</th>
+              <th className="actions">
+                <span className="sr-only">Acciones</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr>
+                <td colSpan={6}>
+                  <TableLoading text="Cargando becas" />
+                </td>
+              </tr>
+            ) : rows.length === 0 ? (
+              <tr>
+                <td colSpan={6}>
+                  <EmptyState
+                    icon={hayFiltros ? SearchX : Award}
+                    title={hayFiltros ? 'Ninguna beca coincide' : 'No hay becas asignadas'}
+                  >
+                    {hayFiltros
+                      ? 'Prueba con otro alumno o tipo de beca.'
+                      : 'Asigna la primera con el botón Asignar beca.'}
+                  </EmptyState>
+                </td>
+              </tr>
             ) : (
-              nota
+              rows.map((b) => (
+                <tr key={b.id_beca}>
+                  <td>
+                    <span className="cell-strong">{b.nombre_beca}</span>
+                    <span className="cell-sub">ID {b.id_beca}</span>
+                  </td>
+                  <td className="num mono">{b.id_estudiante}</td>
+                  <td className="num mono">{b.porcentaje}%</td>
+                  <td className="hide-md">{fmtDate(b.fecha_inicio)}</td>
+                  <td className="hide-md">{b.fecha_fin ? fmtDate(b.fecha_fin) : 'Vigente'}</td>
+                  <td className="actions">
+                    <div className="row-actions">
+                      <IconButton
+                        icon={Trash2}
+                        tone="danger"
+                        label={`Eliminar beca ${b.id_beca}`}
+                        onClick={() => setAEliminar(b)}
+                      />
+                    </div>
+                  </td>
+                </tr>
+              ))
             )}
-          </Alert>
-        )}
+          </tbody>
+        </table>
+      </div>
 
-        <div className="step-label">
-          <b>2</b> Ajusta los datos
-        </div>
-        {tipoPrueba === 'beca' ? (
-          <div className="form-grid form-grid-3">
-            <Field label="ID de estudiante" required>
-              <input
-                type="number"
-                min={1}
-                value={pruebaBeca.id_estudiante}
-                onChange={(e) => setPruebaBeca((p) => ({ ...p, id_estudiante: e.target.value }))}
-              />
-            </Field>
-            <Field label="Nombre de la beca" required>
-              <input
-                type="text"
-                value={pruebaBeca.nombre_beca}
-                onChange={(e) => setPruebaBeca((p) => ({ ...p, nombre_beca: e.target.value }))}
-              />
-            </Field>
-            <Field label="Porcentaje (1-100)" required>
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={pruebaBeca.porcentaje}
-                onChange={(e) => setPruebaBeca((p) => ({ ...p, porcentaje: e.target.value }))}
-              />
-            </Field>
-          </div>
-        ) : (
-          <div className="form-grid form-grid-3">
-            <Field label="ID de estudiante" required>
-              <input
-                type="number"
-                min={1}
-                value={prueba.id_estudiante}
-                onChange={(e) => setPrueba((p) => ({ ...p, id_estudiante: e.target.value }))}
-              />
-            </Field>
-            <Field label="ID de grupo" required>
-              <input
-                type="number"
-                min={1}
-                value={prueba.id_grupo}
-                onChange={(e) => setPrueba((p) => ({ ...p, id_grupo: e.target.value }))}
-              />
-            </Field>
-            <Field label="Estatus">
-              <select value={prueba.estatus} onChange={(e) => setPrueba((p) => ({ ...p, estatus: e.target.value }))}>
-                {ESTATUS_INSCRIPCION.map((s) => (
-                  <option key={s} value={s}>
-                    {label(s)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-        )}
+      <Pagination
+        page={page}
+        pageSize={pageSize}
+        count={rows.length}
+        onPage={setPage}
+        onPageSize={setPageSize}
+        loading={loading}
+      />
 
-        <div className="step-label">
-          <b>3</b> Ejecuta la sentencia
-        </div>
-        {tipoPrueba === 'beca' ? (
-          <pre className="code-block" aria-label="Sentencia que se enviará">
-            <span className="kw">INSERT INTO</span> becas_asignadas (nombre_beca, porcentaje, fecha_inicio, fecha_fin, id_estudiante){'\n'}
-            <span className="kw">VALUES</span> (<span className="str">'{pruebaBeca.nombre_beca}'</span>,{' '}
-            <span className="nm">{pruebaBeca.porcentaje || '?'}</span>,{' '}
-            <span className="str">'{pruebaBeca.fecha_inicio}'</span>, <span className="kw">NULL</span>,{' '}
-            <span className="nm">{pruebaBeca.id_estudiante || '?'}</span>);
-          </pre>
-        ) : (
-          <pre className="code-block" aria-label="Sentencia que se enviará">
-            <span className="kw">INSERT INTO</span> inscripciones_materias (id_estudiante, id_grupo, estatus){'\n'}
-            <span className="kw">VALUES</span> (<span className="nm">{prueba.id_estudiante || '?'}</span>,{' '}
-            <span className="nm">{prueba.id_grupo || '?'}</span>, <span className="str">'{prueba.estatus}'</span>);
-          </pre>
-        )}
-
-        <div className="row-end">
-          <button className="btn btn-primary" onClick={ejecutar} disabled={ejecutando || preparando}>
-            {ejecutando ? <Spinner small /> : <Play size={15} strokeWidth={2} />} Ejecutar INSERT
-          </button>
-        </div>
-
-        {resultado && (
-          <div className={`result ${resultado.ok ? 'result-ok' : 'result-fail'}`} aria-live="polite">
-            <div className="result-head">
-              <IconoResultado size={18} strokeWidth={1.9} />
-              <strong>
-                {resultado.ok ? 'INSERT aceptado' : rechazadoPorTrigger ? 'El trigger detuvo el INSERT' : 'La petición falló'}
-              </strong>
-              <span className="result-status">HTTP {resultado.status || '—'}</span>
-              <span className="result-time">{resultado.ms} ms</span>
-            </div>
-            {resultado.regla && <code className="rule-tag">{resultado.regla}</code>}
-            <p className="result-msg">{stripRulePrefix(resultado.mensaje)}</p>
-            {resultado.ok && !resultado.revertida && (
-              <button className="btn btn-ghost btn-sm" onClick={revertir} disabled={revirtiendo}>
-                {revirtiendo ? <Spinner small /> : <Undo2 size={14} strokeWidth={1.9} />} Deshacer inscripción de prueba
-              </button>
-            )}
-            {resultado.revertida && <span className="muted small">La inscripción de prueba ya se eliminó.</span>}
-          </div>
-        )}
-      </section>
-
-      <aside className="lab-side">
-        <section className="card">
-          <div className="card-header">
-            <h3>Triggers del Sprint 4</h3>
-            <span className="card-caption">{TRIGGERS.length} reglas</span>
-          </div>
-          <ul className="trigger-list">
-            {TRIGGERS.map((t) => {
-              const activo = presentes ? presentes.includes(t.nombre) : null;
-              return (
-                <li key={t.nombre} className="trigger-item">
-                  <div className="trigger-top">
-                    <code>{t.nombre}</code>
-                    {activo === null ? (
-                      <Badge tone="stone">Sin verificar</Badge>
-                    ) : activo ? (
-                      <Badge tone="sage">Instalado</Badge>
-                    ) : (
-                      <Badge tone="peach">No instalado</Badge>
-                    )}
-                  </div>
-                  <span className="trigger-meta">
-                    {t.evento} · {t.tabla} · {t.sqlstate}
-                  </span>
-                  <p>{t.descripcion}</p>
-                  {t.endpoint ? (
-                    <span className="trigger-link">
-                      <Zap size={13} strokeWidth={2} /> Se prueba en este panel
-                    </span>
-                  ) : (
-                    <details>
-                      <summary>Ver SQL de demostración</summary>
-                      <pre className="code-block code-sm">{t.sqlDemo}</pre>
-                    </details>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-
-        <section className="card">
-          <div className="card-header">
-            <div>
-              <h3>Bitácora</h3>
-              <p>Intentos de esta sesión, del más reciente al más antiguo.</p>
-            </div>
-            {bitacora.length > 0 && (
-              <button className="btn btn-quiet btn-sm" onClick={limpiarBitacora}>
-                Limpiar
-              </button>
-            )}
-          </div>
-          {bitacora.length === 0 ? (
-            <EmptyState icon={History} title="Sin intentos todavía">
-              Ejecuta un escenario y aquí quedará el registro.
-            </EmptyState>
-          ) : (
-            <ol className="log-list">
-              {bitacora.map((b) => (
-                <li key={b.id} className={b.status === 201 ? 'log-ok' : 'log-fail'}>
-                  <div className="log-top">
-                    <span className="log-status">{b.status || 'red'}</span>
-                    <strong>{b.origen}</strong>
-                    <span className="log-time">
-                      {b.hora.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                    </span>
-                  </div>
-                  <span className="log-payload">
-                    {b.payload?.nombre_beca
-                      ? `estudiante ${b.payload?.id_estudiante} · ${b.payload?.nombre_beca} (${b.payload?.porcentaje}%)`
-                      : `estudiante ${b.payload?.id_estudiante} · grupo ${b.payload?.id_grupo}`}
-                  </span>
-                  <p>{stripRulePrefix(b.mensaje)}</p>
-                </li>
+      <Modal
+        open={abierto}
+        title="Asignar beca"
+        subtitle="La beca queda ligada al alumno por su ID"
+        onClose={() => !guardando && setAbierto(false)}
+        footer={
+          <>
+            <div className="toolbar-spacer" />
+            <button className="btn btn-ghost" onClick={() => setAbierto(false)} disabled={guardando}>
+              Cancelar
+            </button>
+            <button className="btn btn-primary" form="form-beca" type="submit" disabled={guardando}>
+              {guardando && <Spinner small />} Asignar beca
+            </button>
+          </>
+        }
+      >
+        <form id="form-beca" className="form-grid" onSubmit={guardar} noValidate>
+          {errorModal && <RechazoBox mensaje={errorModal} className="span-2" />}
+          <Field label="ID de estudiante" error={errores.id_estudiante} required>
+            <input type="number" min={1} value={form.id_estudiante} onChange={cambiar('id_estudiante')} />
+          </Field>
+          <Field label="Tipo de beca" required>
+            <select value={form.nombre_beca} onChange={cambiar('nombre_beca')}>
+              {TIPOS_BECA.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
               ))}
-            </ol>
-          )}
-        </section>
-      </aside>
-    </div>
+            </select>
+          </Field>
+          <Field label="Porcentaje" error={errores.porcentaje} required>
+            <input type="number" min={1} max={100} value={form.porcentaje} onChange={cambiar('porcentaje')} />
+          </Field>
+          <span />
+          <Field label="Fecha de inicio" error={errores.fecha_inicio} required>
+            <input type="date" value={form.fecha_inicio} onChange={cambiar('fecha_inicio')} />
+          </Field>
+          <Field label="Fecha de fin" error={errores.fecha_fin} hint="Déjala vacía si sigue vigente">
+            <input type="date" value={form.fecha_fin} onChange={cambiar('fecha_fin')} />
+          </Field>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(aEliminar)}
+        title="¿Eliminar esta beca?"
+        busy={eliminando}
+        onCancel={() => setAEliminar(null)}
+        onConfirm={eliminar}
+        confirmText="Eliminar beca"
+        message={
+          aEliminar && (
+            <>
+              Se eliminará la <strong>{aEliminar.nombre_beca}</strong> del alumno{' '}
+              <strong>{aEliminar.id_estudiante}</strong>. Esta acción no se puede deshacer.
+            </>
+          )
+        }
+      />
+    </section>
   );
 }
 

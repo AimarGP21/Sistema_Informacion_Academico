@@ -4,11 +4,10 @@
 // pestañas de cada página. La pestaña activa viaja en la URL: /postgres?vista=...
 // ============================================================================
 import {
+  Award,
   BookOpen,
-  Braces,
   ChartColumn,
   Database,
-  FlaskConical,
   FolderKanban,
   GraduationCap,
   IdCard,
@@ -33,7 +32,7 @@ export const MODULO_ESCOLAR = {
   roles: ROLES_CONTROL_ESCOLAR,
   tone: 'peri',
   icon: Database,
-  descripcion: 'Padrón de estudiantes, inscripciones a materias y reglas de la base de datos.',
+  descripcion: 'Padrón de estudiantes, inscripciones a materias y becas.',
   apartados: [
     {
       vista: 'estudiantes',
@@ -50,10 +49,10 @@ export const MODULO_ESCOLAR = {
       tone: 'sky',
     },
     {
-      vista: 'triggers',
-      titulo: 'Laboratorio de triggers',
-      descripcion: 'Prueba en vivo las reglas que aceptan o rechazan una inscripción.',
-      icon: FlaskConical,
+      vista: 'becas',
+      titulo: 'Becas',
+      descripcion: 'Asigna becas a los alumnos y consulta las vigentes.',
+      icon: Award,
       tone: 'peach',
     },
   ],
@@ -83,13 +82,6 @@ export const MODULO_INVESTIGACION = {
       icon: ChartColumn,
       tone: 'butter',
     },
-    {
-      vista: 'validador',
-      titulo: 'Validador de esquema',
-      descripcion: 'Envía un documento de prueba y mira qué reglas no cumple.',
-      icon: Braces,
-      tone: 'lilac',
-    },
   ],
 };
 
@@ -106,9 +98,16 @@ export const MODULO_EXPEDIENTE = {
     {
       vista: 'resumen',
       titulo: 'Mi expediente',
-      descripcion: 'Consulta tu situación escolar, tus materias y tus becas.',
+      descripcion: 'Consulta tu situación escolar, tus materias y tus calificaciones.',
       icon: IdCard,
       tone: 'sky',
+    },
+    {
+      vista: 'becas',
+      titulo: 'Mis becas',
+      descripcion: 'Becas asignadas a tu matrícula, vigentes e históricas.',
+      icon: Award,
+      tone: 'peach',
     },
   ],
 };

@@ -115,6 +115,7 @@ class EstudianteResponse(BaseModel):
     id_usuario: int
     id_programa: int
     id_cohorte: int
+    nombre_cohorte: Optional[str] = None  # calendario de ingreso, p. ej. "2026-B"
 
 
 class EliminarEstudianteResponse(BaseModel):

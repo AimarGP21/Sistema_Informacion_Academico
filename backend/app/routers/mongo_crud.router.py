@@ -198,7 +198,7 @@ def _resolver_dependencia_auth() -> Callable[..., Any]:
 
 require_auth = _resolver_dependencia_auth()
 
-# Control de acceso por rol: proyectos, métricas y validador solo para
+# Control de acceso por rol: proyectos y métricas solo para
 # profesores investigadores, coordinadores y administradores.
 from app.core.permisos import ROLES_CONSULTA_ARTICULOS, ROLES_INVESTIGACION, requerir_roles  # noqa: E402
 
@@ -493,7 +493,7 @@ def mongo_healthcheck() -> Dict[str, Any]:
 
 @router.get(
     "/catalogos",
-    summary="Obtener catálogos permitidos por el validador $jsonSchema",
+    summary="Obtener catálogos de estatus y origen de financiamiento de proyectos",
 )
 def obtener_catalogos_jsonschema(
     _usuario: Any = Depends(solo_investigacion),
@@ -709,43 +709,6 @@ def listar_proyectos_investigacion(
             .limit(limit)
         )
         return [_serializar_proyecto(doc) for doc in cursor]
-    except Exception as exc:
-        _elevar_http_por_error_mongo(exc)
-        raise  # pragma: no cover
-
-
-@router.post(
-    "/proyectos/probar-jsonschema",
-    summary="Demostrar en vivo el rechazo del validador estricto $jsonSchema de MongoDB",
-)
-def probar_validador_jsonschema_en_motor(
-    documento_prueba: Dict[str, Any] = Body(
-        default={
-            "codigo_proyecto": "PROY-INVALIDO-DEMO",
-            "titulo_proyecto": "Prueba de rechazo $jsonSchema en vivo",
-            "origen_financiamiento": "FUENTE_NO_REGISTRADA",
-            "monto_financiado": -5000,
-            "estatus": "ESTADO_INEXISTENTE",
-        }
-    ),
-    db: Database = Depends(get_mongo_db),
-    _usuario: Any = Depends(solo_investigacion),
-) -> Dict[str, Any]:
-    """
-    Envía un documento directo a MongoDB sin pasar por el filtro previo de Pydantic,
-    permitiendo evidenciar en vivo el bloqueo de integridad del motor ($jsonSchema código 121).
-    Si el documento resulta válido, se revierte inmediatamente para no alterar los datos.
-    """
-    copia_doc = dict(documento_prueba)
-    copia_doc.pop("_id", None)
-
-    try:
-        res = db[COLLECTION_PROYECTOS].insert_one(copia_doc)
-        db[COLLECTION_PROYECTOS].delete_one({"_id": res.inserted_id})
-        return {
-            "resultado": "ACEPTADO_POR_JSONSCHEMA",
-            "mensaje": "El documento cumplió todas las reglas $jsonSchema (inserción de prueba revertida).",
-        }
     except Exception as exc:
         _elevar_http_por_error_mongo(exc)
         raise  # pragma: no cover

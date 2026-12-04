@@ -7,7 +7,7 @@
 //   Auth      -> /auth/login, /auth/register, /auth/me          (auth.router.py)
 //   SQL       -> /sql/health, /sql/estudiantes, /sql/inscripciones (sql_crud.router.py)
 //   MongoDB   -> /mongo/health, /mongo/catalogos, /mongo/kpis,
-//                /mongo/proyectos, /mongo/proyectos/probar-jsonschema (mongo_crud.router.py)
+//                /mongo/proyectos, /mongo/articulos (mongo_crud.router.py)
 // ============================================================================
 import axios from 'axios';
 
@@ -191,6 +191,7 @@ export const sqlApi = {
 
   listEstudiantes: (params) => api.get('/sql/estudiantes', { params: cleanParams(params) }).then((r) => r.data),
   getEstudiante: (id) => api.get(`/sql/estudiantes/${id}`).then((r) => r.data),
+  listCohortes: () => api.get('/sql/cohortes').then((r) => r.data),
   createEstudiante: (payload) => api.post('/sql/estudiantes', payload).then((r) => r.data),
   updateEstudiante: (id, payload) => api.patch(`/sql/estudiantes/${id}`, payload).then((r) => r.data),
   deleteEstudiante: (id) => api.delete(`/sql/estudiantes/${id}`).then((r) => r.data),
@@ -204,7 +205,6 @@ export const sqlApi = {
     api.delete(`/sql/inscripciones/${idEstudiante}/${idGrupo}`).then((r) => r.data),
 
   listBecas: (params) => api.get('/sql/becas', { params: cleanParams(params) }).then((r) => r.data),
-  candidatosBecaTrigger: () => api.get('/sql/becas/candidatos-trigger').then((r) => r.data),
   createBeca: (payload) => api.post('/sql/becas', payload).then((r) => r.data),
   deleteBeca: (idBeca) => api.delete(`/sql/becas/${idBeca}`).then((r) => r.data),
 
@@ -227,7 +227,6 @@ export const mongoApi = {
     api.patch(`/mongo/proyectos/${encodeURIComponent(id)}`, payload).then((r) => r.data),
   deleteProyecto: (id) => api.delete(`/mongo/proyectos/${encodeURIComponent(id)}`).then((r) => r.data),
 
-  probarJsonSchema: (documento) => api.post('/mongo/proyectos/probar-jsonschema', documento).then((r) => r.data),
 
   // Artículos científicos: solo lectura, búsqueda por DOI / título / revista
   listArticulos: (params) => api.get('/mongo/articulos', { params: cleanParams(params) }).then((r) => r.data),

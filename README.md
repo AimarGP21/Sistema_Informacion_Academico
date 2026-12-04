@@ -244,7 +244,7 @@ Sistema_Informacion_Academico/
 │       └── routers/
 │           ├── auth.router.py               # Rutas /api/auth/register, /api/auth/login y /api/auth/me
 │           ├── sql_crud.router.py           # Rutas CRUD /api/sql/estudiantes, /api/sql/inscripciones y /api/sql/becas
-│           └── mongo_crud.router.py         # Rutas CRUD /api/mongo/proyectos, /api/mongo/kpis y probador $jsonSchema
+│           └── mongo_crud.router.py         # Rutas CRUD /api/mongo/proyectos, /api/mongo/kpis y consulta /api/mongo/articulos
 │
 └── frontend/                                # Interfaz Web en React 19 + Vite 6
     ├── .env.example                         # Variables VITE_API_URL y rutas de autenticación
@@ -259,8 +259,8 @@ Sistema_Informacion_Academico/
         └── pages/
             ├── LoginRegisterPage.jsx        # Inicio de sesión y registro con indicador de fortaleza de contraseña
             ├── InicioPage.jsx               # Panel principal con estado en vivo de PostgreSQL y MongoDB
-            ├── PostgresCrudPage.jsx         # CRUD de Estudiantes/Inscripciones + Laboratorio en Vivo de Triggers 1 y 2
-            └── MongoCrudPage.jsx            # CRUD de Proyectos de Investigación + Dashboard KPIs + Probador $jsonSchema
+            ├── PostgresCrudPage.jsx         # CRUD de Estudiantes, Inscripciones y Becas (Triggers 1 y 2 al guardar)
+            └── MongoCrudPage.jsx            # CRUD de Proyectos de Investigación + Dashboard KPIs
 ```
 
 ---
@@ -269,8 +269,8 @@ Sistema_Informacion_Academico/
 
 1. **Autenticación Segura (`/acceso`):** Registro de cuentas con contraseña hasheada en **Bcrypt (`$2b$12$`)** e inicio de sesión por usuario o correo electrónico con emisión de token **JWT Bearer**.
 2. **Control Escolar — CRUD PostgreSQL (`/escolar`):**
-   - Alta, consulta filtrada, edición y eliminación de **Estudiantes** (`estudiantes`) e **Inscripciones** (`inscripciones_materias`).
-   - **Laboratorio de Triggers en Vivo:** Permite detonar con un clic las reglas PL/pgSQL `trg_validar_inscripcion_grupo` (`P0001`: rechazo por alumno inactivo o grupo sin cupo) y `trg_validar_otorgamiento_beca` (`P0002`: rechazo de *Beca de Excelencia Académica* con promedio `< 8.50` o alumno inactivo), mostrando en pantalla el mensaje exacto del `RAISE EXCEPTION` devuelto por PostgreSQL.
+   - Alta, consulta filtrada, edición y eliminación de **Estudiantes** (`estudiantes`), **Inscripciones** (`inscripciones_materias`) y **Becas** (`becas_asignadas`).
+   - **Triggers en el flujo normal:** al inscribir, `trg_validar_inscripcion_grupo` (`P0001`) rechaza alumnos inactivos o grupos sin cupo; al asignar una beca, `trg_validar_otorgamiento_beca` (`P0002`) rechaza alumnos inactivos o la *Beca de Excelencia Académica* con promedio `< 8.50`. El formulario muestra el mensaje exacto del `RAISE EXCEPTION`.
 3. **Investigación — CRUD MongoDB (`/investigacion`):**
    - Alta, consulta, actualización y baja lógica relacional (`SET NULL` en artículos y patentes derivadas) sobre `proyectos_investigacion`, manteniendo llaves híbridas hacia PostgreSQL (`id_profesor_resp_sql`, `id_departamento_sql`).
-   - **Tablero de KPIs NoSQL** (`vw_kpi_financiamiento_proyectos`, `vw_kpi_produccion_cientifica_cuartil`) y **Probador en vivo del validador `$jsonSchema`** (código de error `121` de MongoDB).
+   - **Tablero de KPIs NoSQL** (`vw_kpi_financiamiento_proyectos`, `vw_kpi_produccion_cientifica_cuartil`).

@@ -7,8 +7,10 @@
 // identifica por el id_usuario de su JWT, así que no puede ver a otros alumnos.
 // ============================================================================
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Award, BookOpen, GraduationCap, Star, UserX } from 'lucide-react';
 import { getErrorMessage, sqlApi } from '../services/api.js';
+import { MODULO_EXPEDIENTE, vistaActiva } from '../components/modulos.js';
 import {
   Badge,
   EmptyState,
@@ -26,6 +28,8 @@ function fmtCalificacion(valor) {
 }
 
 export default function MiExpedientePage() {
+  const [params, setParams] = useSearchParams();
+  const tab = vistaActiva(MODULO_EXPEDIENTE, params.get('vista'));
   const [datos, setDatos] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -57,9 +61,27 @@ export default function MiExpedientePage() {
     .reduce((total, m) => total + Number(m.creditos || 0), 0);
 
   const kpis = [
-    { titulo: 'Promedio general', valor: fmtCalificacion(alumno?.promedio), sub: 'Según tu expediente', icon: Star, tone: 'butter' },
-    { titulo: 'Créditos cursados', valor: alumno?.creditos_cursados ?? '—', sub: 'Acumulados', icon: GraduationCap, tone: 'sage' },
-    { titulo: 'Materias', valor: materias.length, sub: `${creditosInscritos} créditos registrados`, icon: BookOpen, tone: 'sky' },
+    {
+      titulo: 'Promedio general',
+      valor: fmtCalificacion(alumno?.promedio),
+      sub: 'Según tu expediente',
+      icon: Star,
+      tone: 'butter',
+    },
+    {
+      titulo: 'Créditos cursados',
+      valor: alumno?.creditos_cursados ?? '—',
+      sub: 'Acumulados',
+      icon: GraduationCap,
+      tone: 'sage',
+    },
+    {
+      titulo: 'Materias',
+      valor: materias.length,
+      sub: `${creditosInscritos} créditos registrados`,
+      icon: BookOpen,
+      tone: 'sky',
+    },
     { titulo: 'Becas', valor: becas.length, sub: becas.length ? 'Asignadas' : 'Sin becas', icon: Award, tone: 'lilac' },
   ];
 
@@ -67,7 +89,7 @@ export default function MiExpedientePage() {
     <div className="page">
       <header className="page-header">
         <div>
-          <h1>Mi expediente</h1>
+          <h1>{tab === 'becas' ? 'Mis becas' : 'Mi expediente'}</h1>
           <p>Si algún dato no es correcto, acude a Control Escolar.</p>
         </div>
         <div className="header-side">
@@ -76,6 +98,21 @@ export default function MiExpedientePage() {
       </header>
 
       <ErrorBanner message={error} onRetry={cargar} />
+
+      <nav className="tabs" role="tablist" aria-label="Secciones de mi expediente">
+        {MODULO_EXPEDIENTE.apartados.map(({ vista, titulo, icon: Icono }) => (
+          <button
+            key={vista}
+            role="tab"
+            aria-selected={tab === vista}
+            className={`tab ${tab === vista ? 'active' : ''}`}
+            onClick={() => setParams({ vista })}
+          >
+            <Icono size={16} strokeWidth={1.8} aria-hidden="true" />
+            {titulo}
+          </button>
+        ))}
+      </nav>
 
       {sinVinculo && (
         <section className="card">
@@ -91,7 +128,7 @@ export default function MiExpedientePage() {
         </section>
       )}
 
-      {alumno && (
+      {alumno && tab === 'resumen' && (
         <>
           <section className="card">
             <div className="card-header">
@@ -112,7 +149,7 @@ export default function MiExpedientePage() {
               <dd>
                 {alumno.programa} <span className="cell-sub">{alumno.nivel}</span>
               </dd>
-              <dt>Cohorte de ingreso</dt>
+              <dt>Calendario de ingreso</dt>
               <dd className="mono">{alumno.nombre_cohorte}</dd>
             </dl>
           </section>
@@ -185,42 +222,44 @@ export default function MiExpedientePage() {
               </table>
             </div>
           </section>
-
-          <section className="card">
-            <div className="card-header">
-              <div>
-                <h2>Mis becas</h2>
-                <p>Becas vigentes o históricas asignadas a tu matrícula.</p>
-              </div>
-            </div>
-            {becas.length === 0 ? (
-              <EmptyState icon={Award} title="No tienes becas asignadas" />
-            ) : (
-              <div className="table-wrap">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Beca</th>
-                      <th className="num">Porcentaje</th>
-                      <th>Inicio</th>
-                      <th>Fin</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {becas.map((b) => (
-                      <tr key={b.id_beca}>
-                        <td className="cell-strong">{b.nombre_beca}</td>
-                        <td className="num mono">{b.porcentaje}%</td>
-                        <td>{fmtDate(b.fecha_inicio)}</td>
-                        <td>{b.fecha_fin ? fmtDate(b.fecha_fin) : 'Vigente'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
         </>
+      )}
+
+      {alumno && tab === 'becas' && (
+        <section className="card">
+          <div className="card-header">
+            <div>
+              <h2>Mis becas</h2>
+              <p>Becas vigentes o históricas asignadas a tu matrícula.</p>
+            </div>
+          </div>
+          {becas.length === 0 ? (
+            <EmptyState icon={Award} title="No tienes becas asignadas" />
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Beca</th>
+                    <th className="num">Porcentaje</th>
+                    <th>Inicio</th>
+                    <th>Fin</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {becas.map((b) => (
+                    <tr key={b.id_beca}>
+                      <td className="cell-strong">{b.nombre_beca}</td>
+                      <td className="num mono">{b.porcentaje}%</td>
+                      <td>{fmtDate(b.fecha_inicio)}</td>
+                      <td>{b.fecha_fin ? fmtDate(b.fecha_fin) : 'Vigente'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       )}
     </div>
   );

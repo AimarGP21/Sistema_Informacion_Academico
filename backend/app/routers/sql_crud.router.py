@@ -382,11 +382,25 @@ def listar_estudiantes(
         params["id_cohorte"] = id_cohorte
 
     consulta = (
-        sql.SQL("SELECT * FROM estudiantes")
+        sql.SQL("SELECT estudiantes.*, cohortes.nombre_cohorte FROM estudiantes JOIN cohortes USING (id_cohorte)")
         + _sql_where(condiciones)
         + sql.SQL(" ORDER BY id_estudiante OFFSET %(skip)s LIMIT %(limit)s")
     )
     return _consultar(conn, consulta, params)
+
+
+@router.get(
+    "/cohortes",
+    summary="Catálogo de cohortes: calendario de ingreso (p. ej. 2026-B, 2022-A)",
+)
+def listar_cohortes(
+    conn: psycopg.Connection = Depends(obtener_conexion_pg),
+    _usuario: Any = Depends(solo_control_escolar),
+) -> List[Dict[str, Any]]:
+    return _consultar(
+        conn,
+        "SELECT id_cohorte, nombre_cohorte, anio_ingreso FROM cohortes ORDER BY nombre_cohorte DESC",
+    )
 
 
 @router.get(
@@ -673,44 +687,6 @@ def listar_becas(
         + sql.SQL(" ORDER BY id_beca DESC OFFSET %(skip)s LIMIT %(limit)s")
     )
     return _consultar(conn, consulta, params)
-
-
-@router.get(
-    "/becas/candidatos-trigger",
-    summary="Obtener estudiantes de ejemplo para probar trg_validar_otorgamiento_beca en vivo",
-)
-def obtener_candidatos_trigger_beca(
-    conn: psycopg.Connection = Depends(obtener_conexion_pg),
-    _usuario: Any = Depends(solo_control_escolar),
-) -> Dict[str, Any]:
-    promedio_bajo = _consultar(
-        conn,
-        """
-        SELECT e.id_estudiante, e.matricula, e.nombre, e.apellido, e.estatus_escolar,
-               COALESCE(x.promedio, 0.00)::FLOAT AS promedio
-        FROM estudiantes e
-        LEFT JOIN expedientes_academicos x ON e.id_estudiante = x.id_estudiante
-        WHERE e.estatus_escolar = 'activo' AND COALESCE(x.promedio, 0.00) < 8.50
-        ORDER BY COALESCE(x.promedio, 0.00) ASC
-        LIMIT 1
-        """,
-    )
-    no_activo = _consultar(
-        conn,
-        """
-        SELECT e.id_estudiante, e.matricula, e.nombre, e.apellido, e.estatus_escolar,
-               COALESCE(x.promedio, 0.00)::FLOAT AS promedio
-        FROM estudiantes e
-        LEFT JOIN expedientes_academicos x ON e.id_estudiante = x.id_estudiante
-        WHERE e.estatus_escolar <> 'activo'
-        ORDER BY e.id_estudiante ASC
-        LIMIT 1
-        """,
-    )
-    return {
-        "activo_promedio_bajo": promedio_bajo[0] if promedio_bajo else None,
-        "no_activo": no_activo[0] if no_activo else None,
-    }
 
 
 @router.post(
