@@ -88,6 +88,7 @@ EliminarEstudianteResponse = _schemas_mod.EliminarEstudianteResponse
 InscripcionCreate = _schemas_mod.InscripcionCreate
 InscripcionUpdate = _schemas_mod.InscripcionUpdate
 InscripcionResponse = _schemas_mod.InscripcionResponse
+InscripcionDetalleResponse = _schemas_mod.InscripcionDetalleResponse
 EliminarInscripcionResponse = _schemas_mod.EliminarInscripcionResponse
 BecaCreate = _schemas_mod.BecaCreate
 BecaResponse = _schemas_mod.BecaResponse
@@ -512,7 +513,7 @@ def _no_encontrada(id_estudiante: int, id_grupo: int) -> HTTPException:
 
 @router.get(
     "/inscripciones",
-    response_model=List[InscripcionResponse],
+    response_model=List[InscripcionDetalleResponse],
     summary="Listar inscripciones a materias con filtros y paginación",
 )
 def listar_inscripciones(
@@ -528,19 +529,31 @@ def listar_inscripciones(
     params: Dict[str, Any] = {"skip": skip, "limit": limit}
 
     if id_estudiante is not None:
-        condiciones.append(sql.SQL("id_estudiante = %(id_estudiante)s"))
+        condiciones.append(sql.SQL("i.id_estudiante = %(id_estudiante)s"))
         params["id_estudiante"] = id_estudiante
     if id_grupo is not None:
-        condiciones.append(sql.SQL("id_grupo = %(id_grupo)s"))
+        condiciones.append(sql.SQL("i.id_grupo = %(id_grupo)s"))
         params["id_grupo"] = id_grupo
     if estatus is not None:
-        condiciones.append(sql.SQL("estatus = %(estatus)s"))
+        condiciones.append(sql.SQL("i.estatus = %(estatus)s"))
         params["estatus"] = estatus.value
 
+    # Se agregan los nombres legibles (materia, grupo, ciclo y alumno) para que
+    # Control Escolar vea qué materias lleva cada estudiante, no solo los IDs.
     consulta = (
-        sql.SQL("SELECT * FROM inscripciones_materias")
+        sql.SQL(
+            """
+            SELECT i.*, m.clave_materia, m.nombre AS materia, g.clave_grupo, ce.nombre_ciclo AS ciclo,
+                   e.matricula, e.nombre || ' ' || e.apellido AS estudiante
+              FROM inscripciones_materias i
+              JOIN grupos_clase g ON g.id_grupo = i.id_grupo
+              JOIN materias m ON m.id_materia = g.id_materia
+              JOIN ciclos_escolares ce ON ce.id_ciclo = g.id_ciclo
+              JOIN estudiantes e ON e.id_estudiante = i.id_estudiante
+            """
+        )
         + _sql_where(condiciones)
-        + sql.SQL(" ORDER BY id_grupo, id_estudiante OFFSET %(skip)s LIMIT %(limit)s")
+        + sql.SQL(" ORDER BY ce.fecha_inicio DESC, m.nombre, i.id_estudiante OFFSET %(skip)s LIMIT %(limit)s")
     )
     return _consultar(conn, consulta, params)
 

@@ -163,6 +163,17 @@ class InscripcionResponse(BaseModel):
     estatus: str
 
 
+class InscripcionDetalleResponse(InscripcionResponse):
+    """Fila del listado: la inscripción más los nombres legibles de materia, grupo, ciclo y alumno."""
+
+    clave_materia: Optional[str] = None
+    materia: Optional[str] = None
+    clave_grupo: Optional[str] = None
+    ciclo: Optional[str] = None
+    matricula: Optional[str] = None
+    estudiante: Optional[str] = None
+
+
 class EliminarInscripcionResponse(BaseModel):
     mensaje: str
     id_estudiante: int

@@ -629,6 +629,9 @@ function InscripcionesTab({ filtros, setFiltros }) {
   };
 
   const hayFiltros = Boolean(filtros.id_estudiante || filtros.id_grupo || filtros.estatus);
+  // Al llegar desde "Ver materias" se filtra por un solo alumno: su nombre va arriba y no se repite por fila.
+  const soloUnAlumno = Number(filtrosDebounced.id_estudiante) >= 1;
+  const columnas = soloUnAlumno ? 6 : 7;
 
   return (
     <section className="card">
@@ -681,13 +684,21 @@ function InscripcionesTab({ filtros, setFiltros }) {
 
       <ErrorBanner message={error} onRetry={cargar} />
 
+      {soloUnAlumno && rows.length > 0 && (
+        <p className="cell-sub" style={{ margin: '0 0 12px', color: 'var(--ink)' }}>
+          Materias de <strong>{rows[0].estudiante}</strong> <span className="mono">({rows[0].matricula})</span>
+        </p>
+      )}
+
       <div className="table-wrap">
         <table className="table">
           <thead>
             <tr>
-              <th>Estudiante</th>
+              <th>Materia</th>
               <th>Grupo</th>
-              <th>Fecha de inscripción</th>
+              <th>Ciclo</th>
+              {!soloUnAlumno && <th>Estudiante</th>}
+              <th className="hide-md">Fecha de inscripción</th>
               <th>Estatus</th>
               <th className="actions">
                 <span className="sr-only">Acciones</span>
@@ -697,13 +708,13 @@ function InscripcionesTab({ filtros, setFiltros }) {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={5}>
+                <td colSpan={columnas}>
                   <TableLoading text="Cargando inscripciones" />
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={5}>
+                <td colSpan={columnas}>
                   <EmptyState
                     icon={hayFiltros ? SearchX : BookOpen}
                     title={hayFiltros ? 'Sin inscripciones con esos filtros' : 'Todavía no hay inscripciones'}
@@ -717,9 +728,22 @@ function InscripcionesTab({ filtros, setFiltros }) {
             ) : (
               rows.map((r) => (
                 <tr key={`${r.id_estudiante}-${r.id_grupo}`}>
-                  <td className="mono">{r.id_estudiante}</td>
-                  <td className="mono">{r.id_grupo}</td>
-                  <td>{fmtDate(r.fecha_inscripcion)}</td>
+                  <td>
+                    <span className="cell-strong">{r.materia || '—'}</span>
+                    <span className="cell-sub mono">{r.clave_materia}</span>
+                  </td>
+                  <td>
+                    <span className="mono">{r.clave_grupo || r.id_grupo}</span>
+                    <span className="cell-sub mono">ID {r.id_grupo}</span>
+                  </td>
+                  <td className="mono">{r.ciclo || '—'}</td>
+                  {!soloUnAlumno && (
+                    <td>
+                      <span className="cell-strong">{r.estudiante || r.id_estudiante}</span>
+                      <span className="cell-sub mono">{r.matricula}</span>
+                    </td>
+                  )}
+                  <td className="hide-md">{fmtDate(r.fecha_inscripcion)}</td>
                   <td>
                     <Badge value={r.estatus} />
                   </td>
